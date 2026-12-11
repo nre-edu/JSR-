@@ -19,6 +19,7 @@ CREATE TABLE users (               -- editors and admins only; authors need no a
 CREATE TABLE papers (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   ref_code VARCHAR(20) UNIQUE,                 -- JSR-2026-0001, set on submit
+  track ENUM('rejected','idea') NOT NULL DEFAULT 'rejected',  -- previously rejected / unreviewed idea never submitted
   title_ar VARCHAR(300) NOT NULL, title_en VARCHAR(300),
   category_id SMALLINT UNSIGNED NOT NULL,
   language ENUM('ar','en','other') DEFAULT 'ar',
@@ -26,16 +27,20 @@ CREATE TABLE papers (
   file_path VARCHAR(255),                      -- stored outside public_html
   keywords VARCHAR(300) NOT NULL,
   research_type ENUM('experimental','observational','review','theoretical','case','other') NOT NULL,
-  proof_path VARCHAR(255) NOT NULL,            -- rejection letter, editor only
+  proof_path VARCHAR(255),                     -- rejection letter, editor only; required when track='rejected'
   reviews_path VARCHAR(255),                   -- reviewer reports, publish only with permission
   ai_level ENUM('none','assist','partial','full') NOT NULL,   -- any rejected paper, AI or not
   ai_tools VARCHAR(300),                       -- required when ai_level <> 'none'
   ai_logs_kept TINYINT(1) DEFAULT 0,
-  venue_type ENUM('journal','conference','thesis','funding','preprint','other') NOT NULL,
-  venue_name VARCHAR(200) NOT NULL, hide_venue TINYINT(1) DEFAULT 0,
-  rejected_on DATE NOT NULL,
-  rejection_stage ENUM('desk','review','revision') NOT NULL,
-  rejection_summary TEXT NOT NULL,             -- 100-500 words, published
+  -- track = 'rejected' (required by app when track='rejected')
+  venue_type ENUM('journal','conference','thesis','funding','preprint','other') NULL,
+  venue_name VARCHAR(200) NULL, hide_venue TINYINT(1) DEFAULT 0,
+  rejected_on DATE NULL,
+  rejection_stage ENUM('desk','review','revision') NULL,
+  rejection_summary TEXT NULL,                 -- 100-500 words, published
+  -- track = 'idea' (required by app when track='idea')
+  core_idea TEXT NULL, expected_rejection TEXT NULL,
+  limitations TEXT NULL, test_plan TEXT NULL,
   lessons TEXT,                                -- optional
   human_subjects TINYINT(1) NOT NULL, ethics_ref VARCHAR(120),
   coi VARCHAR(300) NOT NULL, data_url VARCHAR(255),
@@ -50,7 +55,7 @@ CREATE TABLE papers (
   submitter_ip VARBINARY(16),
   FOREIGN KEY (category_id) REFERENCES categories(id),
   FOREIGN KEY (editor_id) REFERENCES users(id),
-  INDEX (status, published_at), FULLTEXT (title_ar, abstract)
+  INDEX (status, published_at), INDEX (track, status), FULLTEXT (title_ar, abstract)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE authors (             -- corresponding author + co-authors
@@ -82,6 +87,7 @@ CREATE TABLE declarations (        -- versioned legal text
   id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(30) NOT NULL, version SMALLINT NOT NULL DEFAULT 1,
   text_ar TEXT NOT NULL, text_en TEXT,
+  track ENUM('all','rejected','idea') NOT NULL DEFAULT 'all',
   is_required TINYINT(1) DEFAULT 1, is_active TINYINT(1) DEFAULT 1,
   UNIQUE (code, version)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
