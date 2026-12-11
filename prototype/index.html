@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JSR prototype</title>
+<meta name="claude:search" content="نموذج تجريبي تفاعلي بصفحة واحدة لمنصة Journal of Synthetic Research لنشر الأبحاث المرفوضة المولدة بالذكاء الاصطناعي. يتنقل الزائر بين الرئيسية والأصناف وصفحة بحث بختم مرفوض، ونموذج تقديم بإقرارات، ولوحة محرر للموافقة والرفض، وإخلاء المسؤولية ومخطط قاعدة البيانات. واجهة عربية بيضاء بختم أحمر يشبه أرشيف المخطوطات المرفوضة.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: هادئ، تحريري، صريح بشأن أن المحتوى مرفوض وغير معتمد
+   IDEA: أرشيف مخطوطات مرفوضة، كل بحث يحمل ختم الرفض الأحمر كبطاقة ملف
+   PICTURE: ختم "مرفوض" كبير مائل فوق صفحة مخطوطة في الواجهة
+   COLOUR and TYPE: أبيض، حبر داكن، أحمر الختم، أخضر مزرق للإجراءات؛ Readex Pro للعناوين وPlex Arabic للنص
+   LAYOUT: شريط تنقل، ثم عرض واحد لكل قسم عبر الرابط (#home #paper #submit #editor #disclaimer #schema) */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--ink:light-dark(#17191c,#eceae6);--mute:light-dark(#5d636b,#a3a8ae);--line:light-dark(#e3e1dc,#2c3035);--card:light-dark(#f6f5f2,#1b1e21);--red:light-dark(#c4122f,#ff5a6e);--teal:light-dark(#0b6b6b,#4fc4c0);--warn:light-dark(#fff4e0,#33280f);--warnInk:light-dark(#7a4a00,#f5c46b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif;line-height:1.15;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(30px,4.4vw,48px)}h2{font-size:clamp(22px,2.6vw,30px)}h3{font-size:18px}
+a{color:var(--teal)}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:auto}
+header{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px max(5vw,16px);max-width:1240px;margin:auto}
+.logo{font:700 20px "Readex Pro";color:var(--ink);text-decoration:none;display:flex;gap:8px;align-items:center}
+.logo small{font:400 12px "IBM Plex Sans Arabic";color:var(--mute)}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-inline-start:auto}
+nav a{padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);font-size:15px;min-height:44px;display:flex;align-items:center}
+nav a.on{background:var(--card);color:var(--red);font-weight:600}
+.strip{background:var(--warn);color:var(--warnInk);font-size:14px;padding:8px max(5vw,16px);text-align:center}
+.ad{border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:13px;display:grid;place-items:center;text-align:center;background:repeating-linear-gradient(45deg,transparent 0 10px,var(--card) 10px 20px);padding:10px}
+.ad.lead{min-height:90px;max-width:970px;margin:18px auto 0}.ad.side{min-height:250px}.ad.inline{min-height:100px;margin:24px 0}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(20px,4vw,56px);align-items:center}
+.hero p{font-size:17px;color:var(--mute);max-width:60ch}
+.ms{position:relative;aspect-ratio:4/3.4;max-width:460px;justify-self:center;width:100%}
+.ms svg{width:100%;height:100%;display:block}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px inherit;font-family:inherit;cursor:pointer;text-decoration:none}
+.btn.p{background:var(--teal);border-color:var(--teal);color:#fff}.btn.r{background:var(--red);border-color:var(--red);color:#fff}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,nav a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cats{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 20px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;min-height:40px;cursor:pointer;font:15px inherit;font-family:inherit;color:var(--ink)}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px}
+.list{display:grid;gap:14px}
+.pc{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--bg);cursor:pointer;display:grid;gap:6px}
+.pc:hover{border-color:var(--red)}
+.meta{color:var(--mute);font-size:14px;display:flex;gap:12px;flex-wrap:wrap}
+.badge{display:inline-flex;gap:6px;align-items:center;border:2px solid var(--red);color:var(--red);border-radius:6px;padding:2px 10px;font:700 13px "Readex Pro";transform:rotate(-2deg);width:max-content}
+.tag{background:var(--card);border-radius:6px;padding:2px 8px;font-size:13px}
+.notice{background:var(--warn);color:var(--warnInk);border-radius:12px;padding:14px 16px;font-size:15px}
+.box{background:var(--card);border-radius:14px;padding:18px}
+.reasons{display:grid;gap:8px;padding:0;list-style:none}
+.reasons li{border-inline-start:4px solid var(--red);padding:6px 12px;background:var(--bg);border-radius:6px}
+form{display:grid;gap:16px;max-width:760px}
+label{display:grid;gap:6px;font-weight:600;font-size:15px}
+label span.h{font-weight:400;color:var(--mute);font-size:13px}
+input,select,textarea{font:16px inherit;font-family:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+textarea{min-height:110px;resize:vertical}
+fieldset{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px}
+legend{font:700 16px "Readex Pro";padding:0 6px}
+.ck{display:flex;gap:10px;align-items:flex-start;font-weight:400}
+.ck input{width:20px;height:20px;margin-top:3px;flex:none}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.err{color:var(--red);font-size:14px}
+.stat{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0 18px}
+.stat div{background:var(--card);border-radius:12px;padding:10px 16px}
+.stat b{font:700 26px "Readex Pro";display:block}
+.q{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px;margin-bottom:14px}
+.st{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--card)}
+.st.pending,.st.escalated{color:var(--warnInk);background:var(--warn)}.st.approved{color:var(--teal)}.st.rejected,.st.revision,.st.removed{color:var(--red)}
+pre{background:var(--card);border-radius:12px;padding:16px;overflow-x:auto;font:13px/1.5 ui-monospace,Menlo,monospace;direction:ltr;text-align:left}
+.overlay{position:fixed;inset:0;background:rgb(0 0 0/.55);display:grid;place-items:center;padding:16px;z-index:20}
+.dlg{background:var(--bg);border-radius:16px;max-width:520px;padding:24px;display:grid;gap:12px}
+.toast{position:fixed;bottom:18px;inset-inline:0;margin:auto;width:max-content;max-width:90vw;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;z-index:30}
+.en{direction:ltr;unicode-bidi:isolate;color:var(--mute);font-size:.85em}
+.empty{color:var(--mute);padding:20px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.view{display:none}.view.on{display:block}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.ad.side{min-height:100px}}
+@media(max-width:600px){.hero,.two{grid-template-columns:minmax(0,1fr)}.ms{max-width:320px}nav{margin:0}}
+.inkring{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+.stamp,.inkring,.sheet{transform-box:fill-box;transform-origin:center}
+.stamp{animation:st .78s cubic-bezier(.3,0,.25,1) both .2s}
+@keyframes st{0%{opacity:0;transform:translateY(-46px) scale(1.85) rotate(9deg)}45%{opacity:.9;transform:translateY(-6px) scale(1.12) rotate(1deg)}58%{opacity:1;transform:translateY(0) scale(.95,.9) rotate(0)}72%{transform:scale(1.035,1.05)}86%{transform:scale(.99)}100%{opacity:1;transform:none}}
+.stamp>*{animation:ink .78s ease-out both .2s}
+@keyframes ink{0%,57%{opacity:1}64%{opacity:.78}100%{opacity:1}}
+.inkring{animation:ring .5s ease-out both .64s}
+@keyframes ring{0%{opacity:.55;transform:scale(.96)}100%{opacity:0;transform:scale(1.22)}}
+.sheet{animation:thud .3s ease-out both .65s}
+@keyframes thud{0%{transform:none}30%{transform:translateY(3px) scale(.995)}60%{transform:translateY(-1px)}100%{transform:none}}
+.ms svg{cursor:pointer}
+.badge{position:relative}
+#list .pc .badge{animation:bst .42s cubic-bezier(.3,0,.25,1) both calc(.12s + min(var(--i,0),8)*70ms)}
+@keyframes bst{0%{opacity:0;transform:translateY(-6px) scale(1.5) rotate(4deg)}60%{opacity:1;transform:scale(.96) rotate(-2deg)}100%{opacity:1;transform:rotate(-2deg)}}
+#paperBox .badge{animation:pst .6s cubic-bezier(.3,0,.25,1) both .15s}
+@keyframes pst{0%{opacity:0;transform:translateY(-14px) scale(1.9) rotate(6deg)}55%{opacity:1;transform:scale(.94,.9) rotate(-2deg)}75%{transform:scale(1.03) rotate(-2deg)}100%{opacity:1;transform:rotate(-2deg)}}
+#paperBox .badge::after{content:"";position:absolute;inset:-2px;border:2px solid var(--red);border-radius:6px;opacity:0;pointer-events:none;animation:pring .45s ease-out both .48s}
+@keyframes pring{0%{opacity:.5;transform:scale(1)}100%{opacity:0;transform:scale(1.18,1.6)}}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="top">
+  <a class="logo" href="#home">JSR <small>Journal of Synthetic Research · أرشيف تعليمي للأبحاث المرفوضة</small></a>
+  <nav id="nav">
+   <a href="#home">الرئيسية</a><a href="#paper">بحث نموذجي</a><a href="#submit">تقديم بحث</a><a href="#editor">لوحة المحرر</a><a href="#disclaimer">إخلاء المسؤولية</a><a href="#schema">قاعدة البيانات</a>
+  </nav>
+ </div>
+ <div class="strip">كل ما يُنشر هنا أبحاث <b>مرفوضة سابقًا وغير محكّمة وغير معتمدة</b>، للتعلم من الأخطاء فقط. لا تعتمد عليها في قرار طبي أو مهني أو بحثي.</div>
+</header>
+
+<main>
+<!-- HOME -->
+<section class="view" id="v-home">
+ <div class="band"><div class="wrap">
+  <div class="hero">
+   <div>
+    <h1>أبحاث رُفضت، لتتعلم من أخطائها</h1>
+    <p>JSR أرشيف تعليمي مجاني لأي بحث رُفض من مجلة أو مؤتمر أو لجنة، كتبه باحث أو ساعد فيه الذكاء الاصطناعي، يُنشر مع سبب رفضه وما يمكن تعلمه منه. ليست مجلة محكّمة: محرر بشري يقرر صلاحية النشر فقط ولا يحكم على صحة البحث.</p>
+    <div class="row"><a class="btn p" href="#submit">قدّم بحثًا مرفوضًا</a><a class="btn" href="#disclaimer">اقرأ إخلاء المسؤولية</a></div>
+   </div>
+   <div class="ms" aria-hidden="true">
+    <svg viewBox="0 0 400 340">
+     <g class="sheet">
+     <rect x="70" y="30" width="260" height="300" rx="6" style="fill:var(--card)" transform="rotate(4 200 180)"/>
+     <rect x="60" y="20" width="260" height="300" rx="6" style="fill:var(--bg);stroke:var(--line)" stroke-width="2"/>
+     <rect x="88" y="52" width="150" height="12" rx="3" style="fill:var(--ink)" opacity=".85"/>
+     <rect x="88" y="74" width="100" height="8" rx="3" style="fill:var(--mute)" opacity=".5"/>
+     <g style="fill:var(--mute)" opacity=".28"><rect x="88" y="104" width="204" height="7" rx="3"/><rect x="88" y="120" width="190" height="7" rx="3"/><rect x="88" y="136" width="204" height="7" rx="3"/><rect x="88" y="152" width="160" height="7" rx="3"/><rect x="88" y="230" width="204" height="7" rx="3"/><rect x="88" y="246" width="180" height="7" rx="3"/><rect x="88" y="262" width="204" height="7" rx="3"/><rect x="88" y="278" width="120" height="7" rx="3"/></g>
+     <g style="stroke:var(--teal)" stroke-width="3" fill="none"><polyline points="96,210 130,196 160,204 196,178 230,186 262,160 288,168"/></g>
+     <g transform="rotate(-12 210 170)"><rect class="inkring" x="110" y="128" width="200" height="84" rx="10" fill="none" style="stroke:var(--red)" stroke-width="4"/><g class="stamp">
+      <rect x="110" y="128" width="200" height="84" rx="10" fill="none" style="stroke:var(--red)" stroke-width="6"/>
+      <rect x="120" y="138" width="180" height="64" rx="6" fill="none" style="stroke:var(--red)" stroke-width="2"/>
+      <text x="210" y="178" text-anchor="middle" font-family="Readex Pro" font-weight="700" font-size="34" style="fill:var(--red)">مرفوض</text>
+      <text x="210" y="196" text-anchor="middle" font-family="Readex Pro" font-weight="500" font-size="11" style="fill:var(--red)" letter-spacing="1">PREVIOUSLY REJECTED · NOT VALIDATED</text>
+     </g></g>
+     </g>
+    </svg>
+   </div>
+  </div>
+  <div class="ad lead">مساحة إعلانية · 970×90 <span class="en">Ad slot: header_leaderboard</span></div>
+ </div></div>
+ <div class="band" style="padding-top:0"><div class="wrap grid">
+  <div>
+   <h2>الأبحاث المنشورة</h2>
+   <div class="row"><input id="q" type="search" placeholder="ابحث في العناوين والملخصات" style="max-width:360px"></div>
+   <div class="cats" id="cats"></div>
+   <p class="meta" style="margin:0 0 10px">البيانات التالية أمثلة وهمية للتجربة.</p>
+   <div class="list" id="list"></div>
+  </div>
+  <aside style="display:grid;gap:16px;align-content:start">
+   <div class="box"><h3>كيف يعمل النشر</h3><ol style="margin:0;padding-inline-start:20px;font-size:15px"><li>المؤلف يرسل البحث مع نموذج الاستيفاء والإقرارات.</li><li>فحص آلي للاكتمال والتشابه، ثم محرر القسم يطبق قائمة الصلاحية.</li><li>الأبحاث الصحية تحتاج اعتماد رئيس التحرير.</li><li>يُنشر بشارة «مرفوض سابقًا» مع سبب الرفض وملاحظة المحرر.</li></ol></div>
+   <div class="ad side">مساحة إعلانية · 300×250 <span class="en">sidebar_box</span></div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- PAPER -->
+<section class="view" id="v-paper"><div class="band"><div class="wrap grid" id="paperBox"></div></div></section>
+
+<!-- SUBMIT -->
+<section class="view" id="v-submit"><div class="band"><div class="wrap">
+ <h1>تقديم بحث مرفوض</h1>
+ <p class="meta">الحقول والإقرارات مأخوذة من مسودة السياسات (مسودة 1). نصوص الإقرارات تحتاج مراجعة قانونية. لا يُنشر شيء قبل قرار محرر بشري.</p>
+ <form id="sf" novalidate>
+  <fieldset><legend>بيانات البحث</legend>
+   <label>عنوان البحث بالعربية *<input name="title_ar" required></label>
+   <label>Title in English<input name="title_en" dir="ltr"></label>
+   <div class="two"><label>الصنف العلمي *<select name="category_id" id="catSel" required></select></label>
+   <label>اللغة الأصلية للبحث<select name="language"><option value="ar">العربية</option><option value="en">English</option><option value="other">أخرى</option></select></label></div>
+   <label>الملخص *<textarea name="abstract" required></textarea><span class="h">150 إلى 300 كلمة</span></label>
+   <div class="two"><label>الكلمات المفتاحية *<input name="keywords" placeholder="3 إلى 6، تفصلها فاصلة" required></label>
+   <label>نوع البحث *<select name="research_type" required><option value="">اختر</option><option value="experimental">تجريبي</option><option value="observational">رصدي</option><option value="review">مراجعة</option><option value="theoretical">نظري</option><option value="case">دراسة حالة</option><option value="other">أخرى</option></select></label></div>
+   <label>ملف البحث (PDF) <span class="h">النسخة المرفوضة نفسها دون تعديل جوهري. في النموذج التجريبي يُحفظ اسم الملف فقط.</span><input type="file" name="file" accept="application/pdf"></label>
+  </fieldset>
+  <fieldset><legend>الإفصاح عن استخدام الذكاء الاصطناعي</legend>
+   <label>هل استُخدم الذكاء الاصطناعي؟ *<select name="ai_level" id="aiSel" required><option value="">اختر</option><option value="none">لا</option><option value="assist">مساعدة لغوية</option><option value="partial">تحليل أو كتابة جزئية</option><option value="full">توليد معظم البحث</option></select></label>
+   <label id="aiTools" hidden>الأدوات (الاسم والإصدار والدور) *<input name="ai_tools" placeholder="مثال: نموذج لغوي لصياغة المناقشة"></label>
+   <label class="ck" id="aiKeep" hidden><input type="checkbox" name="ai_logs"> أحتفظ بالأوامر والسجلات وأقدمها عند الطلب</label>
+  </fieldset>
+  <fieldset><legend>تفاصيل الرفض</legend>
+   <div class="two"><label>جهة الرفض *<select name="venue_type" required><option value="">اختر</option><option value="journal">مجلة محكمة</option><option value="conference">مؤتمر</option><option value="thesis">لجنة رسالة علمية</option><option value="funding">جهة تمويل</option><option value="preprint">منصة نشر مسبق</option><option value="other">أخرى</option></select></label>
+   <label>مرحلة الرفض *<select name="rejection_stage" required><option value="">اختر</option><option value="desk">رفض مكتبي قبل التحكيم</option><option value="review">بعد التحكيم</option><option value="revision">بعد جولة تعديل</option></select></label></div>
+   <div class="two"><label>اسم الجهة الرافضة *<input name="venue_name" required></label><label>تاريخ الرفض *<input type="date" name="rejected_on" required></label></div>
+   <label class="ck"><input type="checkbox" name="hide_venue"> أخفِ اسم الجهة عن العموم (يبقى معروفًا للمحرر)</label>
+   <label>تصنيف سبب الرفض * <span class="h">اختر سببًا واحدًا على الأقل</span></label>
+   <div id="reasonBox" style="display:grid;gap:6px"></div>
+   <label>سبب الرفض بكلماتك *<textarea name="rejection_summary" required></textarea><span class="h">100 إلى 500 كلمة، يُنشر مع البحث. لخّص ملاحظات المحكمين ولا تنسخها حرفيًا.</span></label>
+   <label>ما الذي تعلمته أو ستغيره لو أعدت البحث<textarea name="lessons"></textarea><span class="h">اختياري، ويرفع القيمة التعليمية كثيرًا</span></label>
+   <label>دليل الرفض * <span class="h">خطاب الرفض أو لقطة منه، للمحرر فقط ولا يُنشر</span><input type="file" name="proof"><span class="h">إلزامي في النسخة النهائية، اختياري هنا للتجربة.</span></label>
+   <label>تقارير المحكمين <span class="h">اختياري. تُنشر فقط بإذن مكتوب من الجهة أو بعد حذف ما يعرّف بالمحكمين</span><input type="file" name="reviews"></label>
+  </fieldset>
+  <fieldset><legend>المؤلف المسؤول</legend>
+   <div class="two"><label>الاسم *<input name="author_name" required></label><label>الجهة *<input name="affiliation" required></label></div>
+   <div class="two"><label>البريد المؤسسي *<input type="email" name="author_email" dir="ltr" required></label><label>ORCID *<input name="orcid" dir="ltr" placeholder="0000-0000-0000-0000" required></label></div>
+   <label>المؤلفون المشاركون <span class="h">الاسم، الجهة، الدور، سطر لكل مؤلف. يُرسل لكل منهم طلب تأكيد.</span><textarea name="coauthors" style="min-height:70px"></textarea></label>
+  </fieldset>
+  <fieldset><legend>الأخلاقيات والبيانات والترخيص</legend>
+   <div class="two"><label>هل شمل البحث بشرًا أو حيوانات؟ *<select name="human_subjects" required><option value="">اختر</option><option value="0">لا</option><option value="1">نعم</option></select></label>
+   <label>رقم موافقة لجنة الأخلاقيات<input name="ethics_ref" placeholder="أو: لا توجد موافقة"></label></div>
+   <label>مصدر التمويل وتعارض المصالح *<input name="coi" placeholder="«لا يوجد» إجابة مقبولة" required></label>
+   <label>رابط البيانات أو الشيفرة<input name="data_url" dir="ltr" type="url"></label>
+   <label>الترخيص *<select name="license" required><option value="CC BY 4.0">CC BY 4.0</option><option value="CC BY-NC 4.0">CC BY-NC 4.0</option></select></label>
+  </fieldset>
+  <fieldset><legend>الإقرارات والتوقيع (إلزامية)</legend><div id="declBox" style="display:grid;gap:12px"></div>
+   <label>الاسم الكامل كتوقيع إلكتروني *<input name="signature" required></label></fieldset>
+  <p class="err" id="ferr" role="alert"></p>
+  <div class="row"><button class="btn p" type="submit">إرسال للمراجعة</button><button class="btn" type="button" id="fill">تعبئة مثال</button></div>
+ </form>
+</div></div></section>
+
+<!-- EDITOR -->
+<section class="view" id="v-editor"><div class="band"><div class="wrap">
+ <h1>لوحة المحرر</h1>
+ <p class="meta">محاكاة: البيانات محفوظة في متصفحك فقط. في النسخة النهائية تكون اللوحة خلف تسجيل دخول.</p>
+ <div class="stat" id="stats"></div>
+ <div class="cats" id="qf"></div>
+ <div id="queue"></div>
+ <button class="btn" id="reset" type="button">إعادة ضبط البيانات التجريبية</button>
+</div></div></section>
+
+<!-- DISCLAIMER -->
+<section class="view" id="v-disclaimer"><div class="band"><div class="wrap" style="max-width:820px">
+ <h1>إخلاء المسؤولية وشروط الاستخدام</h1>
+ <p class="meta">من مسودة السياسات (مسودة 1). يحتاج مراجعة محامٍ في بلد الناشر قبل النشر الفعلي.</p>
+ <h3>طبيعة المنصة</h3><p>JSR أرشيف تعليمي للأبحاث المرفوضة. ليست مجلة محكّمة، ولا يُعدّ النشر فيها تحكيمًا أو اعتمادًا أو مصادقة علمية.</p>
+ <h3>دور المحرر</h3><p>يراجع المحرر صلاحية العمل للنشر (اكتمال البيانات، خلوه من المحتوى المحظور، وضوح سبب الرفض)، ولا يتحقق من صحة المنهج أو البيانات أو النتائج.</p>
+ <h3>مسؤولية المحتوى</h3><p>كل بحث يعبّر عن مؤلفيه وحدهم، وهم المسؤولون عن دقته ومشروعيته وفق الإقرارات التي وقعوها.</p>
+ <h3>عدم الاعتماد</h3><p>لا يجوز الاعتماد على أي محتوى منشور في اتخاذ قرارات طبية أو صحية أو مالية أو قانونية أو هندسية أو سياساتية.</p>
+ <h3>حدود المسؤولية</h3><p>تُقدم المنصة المحتوى «كما هو» دون أي ضمان، ولا تتحمل، في الحدود التي يسمح بها القانون المطبق، أي مسؤولية عن أي ضرر مباشر أو غير مباشر ينتج عن استخدامه.</p>
+ <h3>الإعلانات</h3><p>قد تعرض المنصة إعلانات، ولا علاقة للمعلنين بقرارات النشر، ولا يعني ظهور إعلان بجانب بحث أي صلة بينهما.</p>
+ <h3>الإبلاغ</h3><p>من يرى أن محتوى ينتهك حقوقه أو يشكل خطرًا يستخدم زر «الإبلاغ عن محتوى» في صفحة البحث، وتلتزم المنصة بالرد وفق سياسة الإزالة.</p>
+ <h3>القانون المطبق</h3><p>يخضع هذا الإخلاء لقوانين بلد الناشر (غير محدد بعد).</p>
+ <details class="box" style="margin-top:20px"><summary style="cursor:pointer;font-weight:600">English summary</summary><p class="en" style="text-align:left">JSR is an educational archive of rejected research. It is not a peer-reviewed journal, and publication here is not peer review, endorsement or scientific validation. The editor checks suitability for publication and does not verify methods, data or results. No content may be relied upon for medical, health, financial, legal, engineering or policy decisions. Content is provided "as is" without warranty.</p></details>
+</div></div></section>
+
+<!-- SCHEMA -->
+<section class="view" id="v-schema"><div class="band"><div class="wrap">
+ <h1>مخطط قاعدة البيانات المقترح (MySQL)</h1>
+ <p>كل حقل في نموذج التقديم ولوحة المحرر يقابل عمودًا هنا مباشرة. الأسباب والإقرارات في جداول مستقلة لتتمكن من تعديل نصوصها وإصداراتها دون تغيير الكود، ولحفظ نسخة الإقرار التي وافق عليها المؤلف وقت التقديم.</p>
+ <div class="row" style="margin-bottom:10px"><button class="btn" id="copySql" type="button">نسخ SQL</button></div>
+ <pre id="sql"></pre>
+</div></div></section>
+</main>
+
+<footer class="band"><div class="wrap row" style="justify-content:space-between">
+ <span>JSR · نموذج تجريبي، كل البيانات أمثلة</span>
+ <div class="ad" style="min-height:60px;min-width:240px">مساحة إعلانية · <span class="en">footer_banner</span></div>
+</div></footer>
+
+<script>
+{
+const CATS=[["med","الطب والعلوم الصحية","Medicine"],["nurs","التمريض","Nursing"],["eng","الهندسة والتقنية","Engineering"],["cs","الحاسب والذكاء الاصطناعي","Computer Science"],["nat","العلوم الطبيعية","Natural Sciences"],["math","الرياضيات والإحصاء","Mathematics"],["soc","العلوم الاجتماعية والإنسانية","Social Sciences"],["eco","الاقتصاد والإدارة","Economics"],["edu","التربية والتعليم","Education"]];
+const REASONS=[["method","منهجية"],["design","تصميم الدراسة"],["stats","إحصاء وتحليل"],["ethics","أخلاقيات"],["novel","ضعف الجدة"],["scope","خارج النطاق"],["write","لغة وعرض"],["claims","استنتاجات غير مدعومة"],["other","أخرى"]];
+const DECLS=[["d1","أقر بأني المؤلف المسؤول عن هذا البحث، وأتحمل وحدي ومع المؤلفين المشاركين المسؤولية الكاملة عن محتواه ودقته.","I am the corresponding author and, with my co-authors, bear full responsibility for the content and accuracy of this work."],["d2","أقر بأن هذا البحث رُفض فعلًا من الجهة المذكورة، وأن المعلومات التي قدمتها عن الرفض صحيحة.","This work was genuinely rejected by the stated body, and the information I provided about the rejection is accurate."],["d3","أقر بأن جميع المؤلفين المشاركين اطلعوا على التقديم ووافقوا على النشر في هذه المنصة.","All co-authors have seen this submission and consented to its publication on this platform."],["d4","أقر بأني أملك حق نشر هذا العمل، وأنه لا ينتهك حقوق ملكية فكرية لأي طرف، وأن حقوقه لم تُنقل لجهة أخرى.","I hold the right to publish this work; it infringes no third-party intellectual property, and its rights have not been transferred."],["d5","أقر بأن البحث لا يتضمن بيانات شخصية تعرّف بأفراد، وأن أي بيانات بشرية جُمعت بموافقة أخلاقية أو صُرح بغيابها.","The work contains no personally identifiable data, and any human data was collected with ethical approval or its absence is declared."],["d6","أقر بأني أفصحت عن كل استخدام للذكاء الاصطناعي ودوره، وأن أي أداة ذكاء اصطناعي ليست مؤلفًا.","I have disclosed every use of AI and its role; no AI tool is listed as an author."],["d7","أفهم أن المنصة لا تحكّم البحث ولا تصادق على صحته، وأن نشره لا يعني اعتماده أو قبوله علميًا.","The platform does not peer review or validate this work; publication is not endorsement."],["d8","أوافق على نشر البحث مع شارة «مرفوض سابقًا» وتصنيف سبب الرفض وملاحظة المحرر، وأعلم أن هذا قد يظهر في نتائج البحث باسمي.","I agree to publication with a Previously rejected label, rejection category and editor's note, which may appear in search results under my name."],["d9","أتعهد بتعويض المنصة عن أي مطالبة ناتجة عن مخالفة هذه الإقرارات، وأقبل حقها في إزالة البحث عند ثبوت المخالفة.","I will indemnify the platform against claims arising from a breach of these declarations, and accept removal if a breach is established."],["d10","أقر بأن قرار النشر أو الرفض يعود للمحرر وحده، وأن القرار نهائي ولا يلزم المنصة بذكر أسبابه.","The decision to publish or decline rests solely with the editor and is final."]];
+const CHECK=[["هل الإقرارات موقعة من كل المؤلفين، والمؤلف المسؤول متحقق منه؟",1],["هل دليل الرفض السابق مرفق أو مصرح به بشكل مقبول؟",1],["هل البحث خالٍ من بيانات شخصية تعرّف بأفراد؟",1],["هل البحث خالٍ من محتوى محظور؟",1],["هل سبب الرفض واضح بما يكفي ليتعلم منه القارئ؟",1],["هل يحتاج تنبيهًا إضافيًا (طبي، مالي، قانوني)؟",0],["هل التصنيف العلمي والكلمات المفتاحية صحيحة؟",0]];
+const SEED=[
+{id:1,ref:"JSR-2026-0001",title_ar:"أثر مكمل أوميغا 3 على الذاكرة قصيرة المدى لدى طلاب الجامعة",title_en:"Omega-3 supplementation and short-term memory in university students",category_id:"med",abstract:"دراسة تدّعي تحسنًا بنسبة 34% في اختبارات الذاكرة بعد ستة أسابيع. أُعدت مسودة البحث وتحليل البيانات بالكامل بنموذج لغوي.",ai_tools:"نموذج لغوي عام",ai_level:"full",venue_type:"journal",venue_name:"مجلة تجريبية للتغذية",rejection_stage:"desk",reasons:["claims","method"],rejection_summary:"لاحظ المحرر أن 7 من 22 مرجعًا غير موجودة، وأن جدول البيانات الخام يحمل توزيعًا مثاليًا لا يتسق مع عينة حقيقية من 40 طالبًا.",lessons:"تحقق من كل مرجع يقترحه النموذج يدويًا، ولا تقبل أرقامًا لم تجمعها بنفسك.",author_name:"مؤلف تجريبي أ",show_name:true,status:"approved",submitted_at:"2026-11-02",reviewed_at:"2026-11-05",editor_note:"تم التحقق من الإقرارات.",views:412},
+{id:2,ref:"JSR-2026-0002",title_ar:"التنبؤ بأحمال الشبكة الكهربائية بنموذج تعلم عميق هجين",title_en:"Hybrid deep learning for grid load forecasting",category_id:"eng",abstract:"نموذج يحقق دقة 99.2% في التنبؤ بالأحمال اليومية على بيانات مدينة متوسطة الحجم.",ai_tools:"مساعد برمجة، نموذج لغوي للصياغة",ai_level:"partial",venue_type:"conference",venue_name:"مؤتمر تجريبي للطاقة",rejection_stage:"review",reasons:["design","claims"],rejection_summary:"أشار المحكمون إلى تسرب بيانات: تقسيم التدريب والاختبار عشوائي على سلسلة زمنية، فالنموذج رأى المستقبل أثناء التدريب.",lessons:"في السلاسل الزمنية قسّم البيانات زمنيًا، والدقة شبه الكاملة علامة إنذار لا إنجاز.",author_name:"مؤلف تجريبي ب",show_name:true,status:"approved",submitted_at:"2026-11-10",reviewed_at:"2026-11-12",editor_note:"",views:288},
+{id:3,ref:"JSR-2026-0003",title_ar:"اتجاهات الشباب نحو العمل عن بعد: مسح إلكتروني",research_type:"observational",keywords:"العمل عن بعد، مسح، عينة",title_en:"Youth attitudes to remote work: an online survey",category_id:"soc",abstract:"مسح شمل 1,200 مشارك يستنتج أن 80% من الشباب في المنطقة يفضلون العمل عن بعد.",ai_tools:"",ai_level:"none",venue_type:"journal",venue_name:"مجلة تجريبية",hide_venue:true,rejection_stage:"review",reasons:["design","stats"],rejection_summary:"العينة جُمعت من مجموعات تواصل لمهنيين تقنيين، ثم عُمّمت النتيجة على كل الشباب دون أوزان أو حدود ثقة.",lessons:"عيّنة الملاءمة لا تسمح بالتعميم؛ صِف من تمثله عينتك فعلًا.",author_name:"",show_name:false,status:"approved",submitted_at:"2026-11-18",reviewed_at:"2026-11-20",editor_note:"",views:156},
+{id:5,ref:"JSR-2026-0005",title_ar:"أثر جولات التمريض كل ساعة على معدلات سقوط المرضى في أقسام الباطنة",title_en:"Hourly nursing rounds and inpatient fall rates in medical wards",category_id:"nurs",research_type:"observational",keywords:"سلامة المرضى، السقوط، جولات التمريض",abstract:"دراسة قبل وبعد في قسمين للباطنة تدّعي أن الجولات كل ساعة خفّضت السقوط بنسبة 60% خلال ثلاثة أشهر.",ai_tools:"",ai_level:"none",venue_type:"journal",venue_name:"مجلة تجريبية للتمريض",rejection_stage:"review",reasons:["design","stats","claims"],rejection_summary:"لاحظ المحكمون أن فترة «بعد» تزامنت مع إدخال أسرّة منخفضة وأجهزة إنذار جديدة، فلا يمكن نسب الانخفاض للجولات وحدها. وعدد حالات السقوط صغير (11 مقابل 4)، ولم يُحسب المعدل لكل 1000 يوم مريض.",lessons:"في دراسات قبل وبعد، وثّق كل تغيير آخر حدث في القسم، واحسب المعدلات لا الأعداد الخام، ويُفضّل وجود قسم مقارنة.",author_name:"مؤلف تجريبي هـ",show_name:true,ethics_ref:"موافقة لجنة أخلاقيات تجريبية",coi:"لا يوجد",status:"approved",submitted_at:"2026-11-22",reviewed_at:"2026-11-26",editor_note:"أُحيل لرئيس التحرير لأنه قسم صحي، واعتُمد للنشر مع التنبيه الصحي.",views:203},
+{id:6,ref:"JSR-2026-0006",title_ar:"فعالية الفيتامين د في تقليل مدة أعراض الإنفلونزا لدى البالغين: تجربة عشوائية صغيرة",title_en:"Vitamin D and influenza symptom duration in adults: a small randomised trial",category_id:"med",research_type:"experimental",keywords:"فيتامين د، إنفلونزا، تجربة عشوائية",abstract:"تجربة على 48 بالغًا تستنتج أن جرعة عالية من فيتامين د تقصّر الأعراض يومين، وكُتبت المناقشة بمساعدة نموذج لغوي.",ai_tools:"نموذج لغوي لصياغة المناقشة والترجمة",ai_level:"assist",venue_type:"journal",venue_name:"مجلة تجريبية للطب الباطني",rejection_stage:"revision",reasons:["stats","ethics","claims"],rejection_summary:"التجربة لم تُسجَّل مسبقًا، وتغيّر المقياس الأساسي بعد جمع البيانات. والنتيجة ذات الدلالة ظهرت في تحليل فرعي واحد من ستة دون تصحيح للمقارنات المتعددة، والجرعة المستخدمة تتجاوز الحد الآمن الموصى به دون متابعة لمستوى الكالسيوم.",lessons:"سجّل التجربة ومقياسها الأساسي قبل البدء، ولا تبنِ استنتاجك على تحليل فرعي. وراجع حدود السلامة للجرعات قبل الموافقة الأخلاقية.",author_name:"مؤلف تجريبي و",show_name:true,ethics_ref:"موافقة لجنة أخلاقيات تجريبية",coi:"لا يوجد",status:"approved",submitted_at:"2026-11-28",reviewed_at:"2026-12-03",editor_note:"اعتمده رئيس التحرير. أُضيف تنبيه صحي: الجرعة المذكورة غير آمنة ولا يجوز تجربتها.",views:347},
+{id:4,ref:"JSR-2026-0004",title_ar:"برهان مبسط لحدسية في نظرية الأعداد",title_en:"A short proof of a number theory conjecture",category_id:"math",abstract:"برهان من صفحتين أنتجه نموذج لغوي ويدّعي حل مسألة مفتوحة.",ai_tools:"نموذج لغوي",ai_level:"full",venue_type:"preprint",rejection_stage:"desk",reasons:["method","claims"],rejection_summary:"الخطوة الثالثة تفترض ضمنيًا النتيجة المطلوب إثباتها (استدلال دائري).",lessons:"البرهان الذي يبدو سلسًا قد يخفي افتراضًا دائريًا؛ اكتب كل خطوة منفصلة وتحقق منها.",author_name:"مؤلف تجريبي ج",show_name:true,status:"pending",submitted_at:"2026-12-09",views:0}];
+const KEY="jsr_proto_v3";const HEALTH=["med","nurs"],ACK="jsr_ack_v1";
+let papers;try{papers=JSON.parse(localStorage.getItem(KEY));if(!Array.isArray(papers))throw 0}catch(e){papers=JSON.parse(JSON.stringify(SEED))}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(papers))}catch(e){}};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cat=id=>CATS.find(c=>c[0]===id)||["","غير مصنف",""];
+const rs=id=>(REASONS.find(r=>r[0]===id)||["",id])[1];
+const L={venue:{journal:"مجلة محكمة",conference:"مؤتمر",thesis:"لجنة رسالة علمية",funding:"جهة تمويل",preprint:"منصة نشر مسبق",other:"أخرى"},stage:{desk:"رفض مكتبي",review:"بعد التحكيم",revision:"بعد التعديل"},ai:{none:"لم يُستخدم",assist:"مساعدة لغوية",partial:"تحليل أو كتابة جزئية",full:"توليد معظم البحث"},st:{pending:"بانتظار المراجعة",escalated:"محال لرئيس التحرير",approved:"منشور",revision:"أُعيد للمؤلف",rejected:"رُفض نشره",removed:"أُزيل بعد النشر"}};
+const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)};
+let fcat="all",cur=1,qst="pending";
+
+const card=(p,i=0)=>`<article class="pc" data-id="${esc(p.id)}" tabindex="0" style="--i:${i}"><div class="row"><span class="badge">مرفوض سابقًا · غير محكّم</span><span class="tag">${esc(cat(p.category_id)[1])}</span></div><h3>${esc(p.title_ar)}</h3><p style="margin:0;color:var(--mute)">${esc(p.abstract)}</p><div class="meta"><span>${esc(p.ref)}</span><span>سبب الرفض: ${p.reasons.map(rs).map(esc).join("، ")}</span><span>${esc(p.submitted_at)}</span></div></article>`;
+function home(){
+ document.getElementById("cats").innerHTML=[["all","الكل"],...CATS].map(c=>`<button class="chip ${fcat===c[0]?"on":""}" data-c="${c[0]}">${c[1]}</button>`).join("");
+ const q=document.getElementById("q").value.trim();
+ const pub=papers.filter(p=>p.status==="approved"&&(fcat==="all"||p.category_id===fcat)&&(!q||(p.title_ar+p.abstract+(p.title_en||"")).includes(q)));
+ document.getElementById("list").innerHTML=pub.length?pub.map((p,i)=>card(p,i)+(i===1?`<div class="ad inline">مساحة إعلانية داخل القائمة <span class="en">in_feed</span></div>`:"")).join(""):`<div class="empty">لا توجد أبحاث منشورة في هذا الصنف بعد.</div>`;
+}
+function paper(){
+ const p=papers.find(x=>x.id===cur&&x.status==="approved")||papers.find(x=>x.status==="approved");
+ const b=document.getElementById("paperBox");
+ if(!p){b.innerHTML=`<div class="empty">لا يوجد بحث منشور.</div>`;return}
+ b.innerHTML=`<div><div class="row" style="margin-bottom:12px"><span class="badge" style="font-size:15px">مرفوض سابقًا · غير محكّم · غير معتمد علميًا</span><span class="en">Previously rejected · Not peer reviewed · Not validated</span><span class="tag">${esc(cat(p.category_id)[1])}</span></div>
+ <h1>${esc(p.title_ar)}</h1>${p.title_en?`<p class="en" style="font-size:17px">${esc(p.title_en)}</p>`:""}
+ <div class="meta"><span>${esc(p.ref)}</span><span>${p.show_name&&p.author_name?esc(p.author_name):"مؤلف غير معلن"}</span><span>نُشر ${esc(p.reviewed_at||"")}</span><span>${esc(p.views)} مشاهدة</span></div>
+ <div class="notice" style="margin:18px 0"><b>تنبيه:</b> هذا البحث رُفض من ${p.hide_venue?esc(L.venue[p.venue_type]):esc(p.venue_name||L.venue[p.venue_type])} (${esc(L.stage[p.rejection_stage])})، وهو منشور هنا لأغراض تعليمية فقط: لتوضيح الأخطاء المنهجية والتجارب غير المكتملة. لم تتحقق المنصة من صحة نتائجه أو استنتاجاته. لا تعتمد عليه في أي قرار طبي أو صحي أو مالي أو قانوني أو هندسي، ولا تستشهد به دليلًا علميًا دون الإشارة إلى أنه مرفوض وغير محكّم. <a href="#disclaimer">إخلاء المسؤولية الكامل</a></div>${HEALTH.includes(p.category_id)?`<div class="notice" style="margin:-8px 0 18px;border:2px solid var(--red)"><b>تنبيه صحي:</b> لا يُستخدم هذا البحث بديلًا عن استشارة مختص صحي. لا تغيّر أي علاج أو جرعة بناءً على محتواه.</div>`:""}
+ <h2>لماذا رُفض؟</h2><ul class="reasons">${p.reasons.map(r=>`<li>${esc(rs(r))}</li>`).join("")}</ul><p>${esc(p.rejection_summary)}</p>
+ ${p.lessons?`<div class="box"><h3>ما تعلمه المؤلف</h3><p style="margin:0">${esc(p.lessons)}</p></div>`:""}${p.editor_note?`<div class="box" style="margin-top:12px"><h3>ملاحظة المحرر</h3><p style="margin:0">${esc(p.editor_note)}</p></div>`:""}
+ <div class="ad inline">مساحة إعلانية داخل المقال <span class="en">in_article</span></div>
+ <h2>الملخص كما قدمه المؤلف</h2><p>${esc(p.abstract)}</p>
+ <div class="row"><button class="btn" type="button" disabled>تحميل PDF (معطّل في النموذج)</button><button class="btn" type="button" id="rep">الإبلاغ عن محتوى</button></div></div>
+ <aside style="display:grid;gap:16px;align-content:start"><div class="box"><h3>إفصاح الذكاء الاصطناعي</h3><p style="margin:0;font-size:15px"><b>${esc(L.ai[p.ai_level])}</b>${p.ai_tools?"<br>الأدوات: "+esc(p.ai_tools):""}</p></div><div class="box"><h3>بيانات النشر</h3><p style="margin:0;font-size:15px">الترخيص: ${esc(p.license||"CC BY 4.0")}<br>الأخلاقيات: ${esc(p.ethics_ref||"لا ينطبق")}<br>تعارض المصالح: ${esc(p.coi||"لا يوجد")}</p></div><div class="ad side">مساحة إعلانية <span class="en">sidebar_box</span></div></aside>`;
+ document.getElementById("rep").onclick=()=>toast("في النسخة النهائية: نموذج بلاغ يُحفظ في جدول reports.");
+ let ok=false;try{ok=localStorage.getItem(ACK)==="1"}catch(e){}
+ if(!ok){const o=document.createElement("div");o.className="overlay";o.innerHTML=`<div class="dlg" role="dialog" aria-modal="true"><h2>قبل أن تقرأ</h2><p>هذا البحث <b>مرفوض سابقًا وغير محكّم</b> وقد يحتوي على أخطاء منهجية أو بيانات غير صحيحة. يُعرض لأغراض تعليمية فقط، ولا يجوز الاعتماد عليه في أي قرار.</p><label class="ck"><input type="checkbox" id="ackc"> فهمت ذلك ولن أعتمد على المحتوى</label><div class="row"><button class="btn p" id="ackb" disabled>متابعة القراءة</button><a class="btn" href="#home">رجوع</a></div></div>`;document.body.append(o);
+  o.querySelector("#ackc").onchange=e=>o.querySelector("#ackb").disabled=!e.target.checked;
+  o.querySelector("#ackb").onclick=()=>{try{localStorage.setItem(ACK,"1")}catch(e){}o.remove()};
+  o.querySelector("a").onclick=()=>o.remove()}
+}
+function editor(){
+ const n=s=>papers.filter(p=>p.status===s).length;
+ document.getElementById("stats").innerHTML=Object.entries(L.st).map(s=>`<div><b>${n(s[0])}</b>${s[1]}</div>`).join("");
+ document.getElementById("qf").innerHTML=Object.entries(L.st).map(([k,v])=>`<button class="chip ${qst===k?"on":""}" data-s="${k}">${v}</button>`).join("");
+ const items=papers.filter(p=>p.status===qst);
+ document.getElementById("queue").innerHTML=items.length?items.map(p=>`<div class="q" data-id="${esc(p.id)}"><div class="row"><span class="st ${esc(p.status)}">${esc(L.st[p.status])}</span><b>${esc(p.ref)}</b><span class="meta">${esc(cat(p.category_id)[1])} · ${esc(p.submitted_at)}</span></div>
+ <h3 style="margin:0">${esc(p.title_ar)}</h3><p style="margin:0;color:var(--mute)">${esc(p.abstract)}</p>
+ <div class="meta"><span>المؤلف: ${esc(p.author_name||"—")}${p.author_email?" · "+esc(p.author_email):""}</span><span>الذكاء الاصطناعي: ${esc(L.ai[p.ai_level]||"")}</span><span>الرفض: ${esc(L.venue[p.venue_type]||"")}، ${p.reasons.map(rs).map(esc).join("، ")}</span></div>
+ <p style="margin:0"><b>ملخص الرفض:</b> ${esc(p.rejection_summary)}</p>
+ ${p.status==="pending"||p.status==="escalated"?`<fieldset><legend>${p.status==="escalated"?"قرار رئيس التحرير":"قائمة الصلاحية للنشر"}</legend><p class="meta" style="margin:0">المحرر لا يحكم على صحة البحث. أي «لا» في البنود 1 إلى 5 تعني الرفض.</p>${CHECK.map((c,i)=>`<label class="ck"><input type="checkbox" class="chk" data-i="${i}" data-req="${c[1]}"> ${i+1}. ${c[0]}</label>`).join("")}
+ <label>ملاحظة المحرر<textarea class="note" style="min-height:70px" placeholder="تظهر للمؤلف عند الإعادة أو الرفض"></textarea></label>
+ <div class="row"><button class="btn p act" data-a="approved" disabled>${HEALTH.includes(p.category_id)&&p.status==="pending"?"إحالة لرئيس التحرير (قسم صحي)":"نشر"}</button><button class="btn act" data-a="revision">إعادة للمؤلف لتعديلات شكلية</button>${p.status==="pending"?`<button class="btn act" data-a="escalated">إحالة لرئيس التحرير</button>`:""}<button class="btn r act" data-a="rejected">رفض</button></div></fieldset>`:`<p class="meta">ملاحظة المحرر: ${esc(p.editor_note||"—")} · ${esc(p.reviewed_at||"")}</p>${p.status==="approved"?`<div class="row"><a class="btn" href="#paper" data-open="${esc(p.id)}">عرض الصفحة</a><button class="btn r act" data-a="removed">إلغاء النشر</button></div>`:""}`}</div>`).join(""):`<div class="empty">لا شيء هنا الآن.</div>`;
+}
+function form(){
+ document.getElementById("catSel").innerHTML=`<option value="">اختر</option>`+CATS.map(c=>`<option value="${c[0]}">${c[1]} · ${c[2]}</option>`).join("");
+ document.getElementById("reasonBox").innerHTML=REASONS.map(r=>`<label class="ck"><input type="checkbox" name="reasons" value="${r[0]}"> ${r[1]}</label>`).join("");
+ document.getElementById("declBox").innerHTML=DECLS.map((d,i)=>`<label class="ck"><input type="checkbox" name="decl" value="${d[0]}"><span>${i+1}. ${d[1]}<br><span class="en">${d[2]}</span></span></label>`).join("");
+ const ai=document.getElementById("aiSel");ai.onchange=()=>{const on=ai.value&&ai.value!=="none";document.getElementById("aiTools").hidden=!on;document.getElementById("aiKeep").hidden=!on;document.querySelector("[name=ai_tools]").required=on};
+}
+const SQL=`-- JSR · MySQL 8 / MariaDB · utf8mb4
+CREATE TABLE categories (
+  id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  slug VARCHAR(40) NOT NULL UNIQUE,
+  name_ar VARCHAR(120) NOT NULL, name_en VARCHAR(120),
+  editor_id INT UNSIGNED NULL,               -- a section opens only when it has an editor
+  needs_chief_approval TINYINT(1) DEFAULT 0, -- 1 for medical / health / psychology
+  sort_order SMALLINT DEFAULT 0, is_active TINYINT(1) DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE users (               -- editors and admins only; authors need no account in v1
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,   -- password_hash() in PHP
+  role ENUM('section_editor','editor_in_chief','admin') NOT NULL DEFAULT 'section_editor',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE papers (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  ref_code VARCHAR(20) UNIQUE,                 -- JSR-2026-0001, set on submit
+  title_ar VARCHAR(300) NOT NULL, title_en VARCHAR(300),
+  category_id SMALLINT UNSIGNED NOT NULL,
+  language ENUM('ar','en','other') DEFAULT 'ar',
+  abstract TEXT NOT NULL,
+  file_path VARCHAR(255),                      -- stored outside public_html
+  keywords VARCHAR(300) NOT NULL,
+  research_type ENUM('experimental','observational','review','theoretical','case','other') NOT NULL,
+  proof_path VARCHAR(255) NOT NULL,            -- rejection letter, editor only
+  reviews_path VARCHAR(255),                   -- reviewer reports, publish only with permission
+  ai_level ENUM('none','assist','partial','full') NOT NULL,   -- any rejected paper, AI or not
+  ai_tools VARCHAR(300),                       -- required when ai_level <> 'none'
+  ai_logs_kept TINYINT(1) DEFAULT 0,
+  venue_type ENUM('journal','conference','thesis','funding','preprint','other') NOT NULL,
+  venue_name VARCHAR(200) NOT NULL, hide_venue TINYINT(1) DEFAULT 0,
+  rejected_on DATE NOT NULL,
+  rejection_stage ENUM('desk','review','revision') NOT NULL,
+  rejection_summary TEXT NOT NULL,             -- 100-500 words, published
+  lessons TEXT,                                -- optional
+  human_subjects TINYINT(1) NOT NULL, ethics_ref VARCHAR(120),
+  coi VARCHAR(300) NOT NULL, data_url VARCHAR(255),
+  license ENUM('CC BY 4.0','CC BY-NC 4.0') DEFAULT 'CC BY 4.0',
+  signature VARCHAR(120) NOT NULL,
+  extra_notice ENUM('none','medical','financial','legal') DEFAULT 'none',
+  status ENUM('incomplete','pending','escalated','approved','revision','rejected','removed') NOT NULL DEFAULT 'pending',
+  editor_id INT UNSIGNED NULL, editor_note TEXT,
+  submitted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  reviewed_at DATETIME NULL, published_at DATETIME NULL,
+  views INT UNSIGNED DEFAULT 0,
+  submitter_ip VARBINARY(16),
+  FOREIGN KEY (category_id) REFERENCES categories(id),
+  FOREIGN KEY (editor_id) REFERENCES users(id),
+  INDEX (status, published_at), FULLTEXT (title_ar, abstract)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE authors (             -- corresponding author + co-authors
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  paper_id INT UNSIGNED NOT NULL,
+  name VARCHAR(120) NOT NULL, affiliation VARCHAR(200),
+  email VARCHAR(190) NOT NULL,                 -- never shown publicly
+  orcid CHAR(19), role VARCHAR(120),
+  is_corresponding TINYINT(1) DEFAULT 0,
+  consent_token CHAR(32), consented_at DATETIME NULL,  -- co-author confirmation email
+  sort_order TINYINT DEFAULT 0,
+  FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE rejection_reasons (
+  id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL UNIQUE,            -- method, design, stats, ethics, novel, scope, write, claims, other
+  label_ar VARCHAR(150) NOT NULL, label_en VARCHAR(150)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE paper_reasons (
+  paper_id INT UNSIGNED, reason_id SMALLINT UNSIGNED,
+  PRIMARY KEY (paper_id, reason_id),
+  FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE,
+  FOREIGN KEY (reason_id) REFERENCES rejection_reasons(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE declarations (        -- versioned legal text
+  id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(30) NOT NULL, version SMALLINT NOT NULL DEFAULT 1,
+  text_ar TEXT NOT NULL, text_en TEXT,
+  is_required TINYINT(1) DEFAULT 1, is_active TINYINT(1) DEFAULT 1,
+  UNIQUE (code, version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE paper_declarations (  -- proof of what the author accepted
+  paper_id INT UNSIGNED, declaration_id SMALLINT UNSIGNED,
+  accepted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (paper_id, declaration_id),
+  FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE,
+  FOREIGN KEY (declaration_id) REFERENCES declarations(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE editorial_log (       -- audit trail of every decision
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  paper_id INT UNSIGNED NOT NULL, editor_id INT UNSIGNED NOT NULL,
+  action ENUM('approved','revision','escalated','rejected','removed','restored') NOT NULL,
+  checklist JSON, note TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (paper_id) REFERENCES papers(id), FOREIGN KEY (editor_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE reports (             -- reader takedown / abuse reports
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  paper_id INT UNSIGNED NOT NULL,
+  reason ENUM('copyright','personal_data','harmful','defamation','other') NOT NULL,
+  details TEXT, reporter_email VARCHAR(190),
+  status ENUM('open','resolved','dismissed') DEFAULT 'open',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (paper_id) REFERENCES papers(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE ad_slots (
+  id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(40) NOT NULL UNIQUE,  -- header_leaderboard, sidebar_box, in_feed, in_article, footer_banner
+  size VARCHAR(20), ad_code TEXT, is_active TINYINT(1) DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`;
+
+function route(){
+ const v=(location.hash.slice(1)||"home");const id=["home","paper","submit","editor","disclaimer","schema"].includes(v)?v:"home";
+ document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+id));
+ document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+id));
+ document.querySelectorAll(".overlay").forEach(o=>o.remove());
+ ({home,paper,editor}[id]||(()=>{}))();window.scrollTo(0,0);
+}
+document.getElementById("sql").textContent=SQL;
+form();
+document.getElementById("copySql").onclick=async()=>{try{await navigator.clipboard.writeText(SQL);toast("نُسخ مخطط SQL")}catch(e){toast("تعذر النسخ، حدد النص يدويًا")}};
+document.getElementById("q").oninput=home;
+document.getElementById("cats").onclick=e=>{const c=e.target.dataset.c;if(c){fcat=c;home()}};
+const openP=id=>{cur=id;papers.find(p=>p.id===id).views++;save();location.hash="#paper";if(location.hash==="#paper")paper()};
+document.getElementById("list").onclick=e=>{const a=e.target.closest(".pc");if(a)openP(+a.dataset.id)};
+document.getElementById("list").onkeydown=e=>{const a=e.target.closest(".pc");if(a&&e.key==="Enter")openP(+a.dataset.id)};
+document.getElementById("qf").onclick=e=>{const s=e.target.dataset.s;if(s){qst=s;editor()}};
+const qu=document.getElementById("queue");
+qu.onchange=e=>{if(e.target.classList.contains("chk")){const q=e.target.closest(".q");q.querySelector('[data-a="approved"]').disabled=[...q.querySelectorAll('.chk[data-req="1"]')].some(c=>!c.checked)}};
+qu.onclick=e=>{const o=e.target.closest("[data-open]");if(o){cur=+o.dataset.open;return}
+ const b=e.target.closest(".act");if(!b)return;const q=b.closest(".q"),p=papers.find(x=>x.id===+q.dataset.id),a=b.dataset.a,note=q.querySelector(".note");
+ if((a==="revision"||a==="rejected")&&note&&!note.value.trim()){note.focus();toast("اكتب ملاحظة توضح السبب للمؤلف");return}
+ let st=a;if(a==="approved"&&HEALTH.includes(p.category_id)&&p.status==="pending")st="escalated";
+ p.status=st;p.editor_note=note?note.value.trim():(p.editor_note?p.editor_note+" · ":"")+"أُلغي النشر";p.checklist=[...q.querySelectorAll(".chk")].map(c=>c.checked);p.reviewed_at=new Date().toLocaleDateString("en-CA");save();editor();toast({approved:"نُشر البحث",escalated:"أُحيل لرئيس التحرير",revision:"أُعيد للمؤلف للتعديلات الشكلية",rejected:"رُفض النشر",removed:"أُزيل البحث من النشر"}[st])};
+document.getElementById("reset").onclick=()=>{papers=JSON.parse(JSON.stringify(SEED));try{localStorage.removeItem(ACK)}catch(e){}save();editor();toast("أُعيدت البيانات التجريبية")};
+const sf=document.getElementById("sf");
+document.getElementById("fill").onclick=()=>{const v={title_ar:"تصنيف صور الأشعة السينية للصدر بنموذج لغوي متعدد الوسائط",title_en:"Chest X-ray classification with a multimodal LLM",category_id:"cs",abstract:"تجربة لتصنيف 500 صورة أشعة إلى سليمة ومصابة بالتهاب رئوي باستخدام نموذج متعدد الوسائط دون تدريب إضافي.",ai_tools:"نموذج متعدد الوسائط، نموذج لغوي للكتابة",ai_level:"partial",venue_type:"conference",rejection_stage:"review",rejection_summary:"الصور مأخوذة من مستودع عام قد يكون ضمن بيانات تدريب النموذج، فلا يمكن تمييز الفهم من الحفظ.",lessons:"اختبر النماذج الجاهزة على بيانات لم تُنشر علنًا، وإلا فالنتيجة قد تكون تذكرًا.",author_name:"مؤلف تجريبي د",author_email:"author@example.edu",affiliation:"جامعة تجريبية",orcid:"0000-0002-1825-0097",keywords:"تصوير طبي، نماذج متعددة الوسائط، تسرب البيانات",research_type:"experimental",venue_name:"مؤتمر تجريبي للذكاء الاصطناعي",rejected_on:"2026-10-15",human_subjects:"0",coi:"لا يوجد",signature:"مؤلف تجريبي د"};for(const k in v)sf.elements[k].value=v[k];document.getElementById("aiSel").onchange();sf.elements.ai_logs.checked=true;sf.querySelectorAll('[name=reasons][value=design],[name=reasons][value=claims]').forEach(c=>c.checked=true);sf.querySelectorAll("[name=decl]").forEach(c=>c.checked=true)};
+sf.onsubmit=e=>{e.preventDefault();const f=sf.elements,err=document.getElementById("ferr");
+ const miss=[...sf.querySelectorAll("[required]")].filter(i=>!i.value.trim()).map(i=>i.closest("label").firstChild.textContent.replace("*","").trim());
+ const rsn=[...sf.querySelectorAll("[name=reasons]:checked")].map(c=>c.value);
+ const dc=sf.querySelectorAll("[name=decl]:checked").length;
+ if(miss.length){err.textContent="أكمل الحقول: "+miss.join("، ");return}
+ if(!/^\S+@\S+\.\S+$/.test(f.author_email.value)){err.textContent="البريد الإلكتروني غير صحيح";return}
+ if(!rsn.length){err.textContent="اختر سببًا واحدًا على الأقل للرفض";return}
+ if(f.ai_level.value!=="none"&&!f.ai_logs.checked){err.textContent="أكّد الاحتفاظ بسجلات الذكاء الاصطناعي";return}
+ if(dc<DECLS.length){err.textContent="يجب الموافقة على الإقرارات العشرة كلها";return}
+ err.textContent="";const id=Math.max(0,...papers.map(p=>p.id))+1;
+ papers.push({id,ref:"JSR-2026-"+String(id).padStart(4,"0"),title_ar:f.title_ar.value.trim(),title_en:f.title_en.value.trim(),category_id:f.category_id.value,abstract:f.abstract.value.trim(),ai_tools:f.ai_tools.value.trim(),ai_level:f.ai_level.value,ai_logs_kept:f.ai_level.value!=="none"&&f.ai_logs.checked,language:f.language.value,venue_type:f.venue_type.value,rejection_stage:f.rejection_stage.value,reasons:rsn,rejection_summary:f.rejection_summary.value.trim(),lessons:f.lessons.value.trim(),author_name:f.author_name.value.trim(),author_email:f.author_email.value.trim(),show_name:true,affiliation:f.affiliation.value.trim(),orcid:f.orcid.value.trim(),coauthors:f.coauthors.value.trim(),keywords:f.keywords.value.trim(),research_type:f.research_type.value,venue_name:f.venue_name.value.trim(),hide_venue:f.hide_venue.checked,rejected_on:f.rejected_on.value,human_subjects:f.human_subjects.value==="1",ethics_ref:f.ethics_ref.value.trim(),coi:f.coi.value.trim(),data_url:f.data_url.value.trim(),license:f.license.value,signature:f.signature.value.trim(),declarations:DECLS.map(d=>d[0]),file_name:f.file.files[0]?.name||"",status:"pending",submitted_at:new Date().toLocaleDateString("en-CA"),views:0});
+ save();sf.reset();document.getElementById("aiSel").onchange();qst="pending";toast("أُرسل الطلب، وهو الآن بانتظار المحرر");location.hash="#editor"};
+{const hs=document.querySelector(".ms svg");if(hs)hs.addEventListener("click",()=>{hs.querySelectorAll(".stamp,.stamp>*,.inkring,.sheet").forEach(el=>{el.style.animation="none";el.getBoundingClientRect();el.style.animation=""})})}
+addEventListener("hashchange",route);route();
+}
+</script>
+</body>
+</html>
