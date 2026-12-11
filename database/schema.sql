@@ -20,10 +20,11 @@ CREATE TABLE papers (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   ref_code VARCHAR(20) UNIQUE,                 -- JSR-2026-0001, set on submit
   track ENUM('rejected','idea') NOT NULL DEFAULT 'rejected',  -- previously rejected / unreviewed idea never submitted
-  title_ar VARCHAR(300) NOT NULL, title_en VARCHAR(300),
+  why_publish TEXT NOT NULL,                   -- both tracks; shown first to the editor
+  title_ar VARCHAR(300) NOT NULL, title_en VARCHAR(300) NOT NULL,   -- both required
   category_id SMALLINT UNSIGNED NOT NULL,
   language ENUM('ar','en','other') DEFAULT 'ar',
-  abstract TEXT NOT NULL,
+  abstract_ar TEXT NOT NULL, abstract_en TEXT NOT NULL,             -- both required; other author text stays in the paper language
   file_path VARCHAR(255),                      -- stored outside public_html
   keywords VARCHAR(300) NOT NULL,
   research_type ENUM('experimental','observational','review','theoretical','case','other') NOT NULL,
@@ -39,6 +40,7 @@ CREATE TABLE papers (
   rejection_stage ENUM('desk','review','revision') NULL,
   rejection_summary TEXT NULL,                 -- 100-500 words, published
   -- track = 'idea' (required by app when track='idea')
+  idea_sentence VARCHAR(200) NULL,             -- one-sentence summary shown under the title
   core_idea TEXT NULL, expected_rejection TEXT NULL,
   limitations TEXT NULL, test_plan TEXT NULL,
   lessons TEXT,                                -- optional
@@ -55,7 +57,8 @@ CREATE TABLE papers (
   submitter_ip VARBINARY(16),
   FOREIGN KEY (category_id) REFERENCES categories(id),
   FOREIGN KEY (editor_id) REFERENCES users(id),
-  INDEX (status, published_at), INDEX (track, status), FULLTEXT (title_ar, abstract)
+  INDEX (status, published_at), INDEX (track, status), INDEX (language, status), INDEX (track, submitted_at),  -- idea track: 1 submission / author / month (checked in PHP via authors.email)
+  FULLTEXT (title_ar, title_en, abstract_ar, abstract_en)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE authors (             -- corresponding author + co-authors
