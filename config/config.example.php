@@ -1,0 +1,35 @@
+<?php
+/**
+ * JSR configuration template.
+ *
+ * Copy this file to config/config.php (git-ignored) and fill it in.
+ * On Hostinger the app folder lives OUTSIDE public_html, so config.php is never reachable from the web.
+ * You can also point to a config file elsewhere with the environment variable JSR_CONFIG.
+ */
+return [
+    // 'production' hides errors from visitors and logs them to storage/logs. 'development' shows them.
+    'env' => 'production',
+
+    // Full public address, no trailing slash. Example: https://jsr.a-eso.com
+    'base_url' => 'https://jsr.a-eso.com',
+
+    // Language used when the visitor has no saved choice and the browser does not ask for English.
+    'default_lang' => 'ar',
+
+    // MySQL / MariaDB. On Hostinger shared hosting PHP connects to localhost (or 127.0.0.1).
+    'db' => [
+        'host' => 'localhost',
+        'port' => 3306,
+        'name' => '',
+        'user' => '',
+        'pass' => '',
+    ],
+
+    // Where uploads, logs and the install lock live. null = <app>/storage. Must not be inside public_html.
+    'storage_path' => null,
+
+    // Web installer (/install). Leave EMPTY normally.
+    // To install or apply new database migrations: put a long random value here (at least 32 characters),
+    // open https://<site>/install, enter it, then set it back to ''.
+    'install_token' => '',
+];
