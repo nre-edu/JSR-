@@ -34,3 +34,34 @@
   dlg.addEventListener('close', function () { if (!acked) dlg.showModal(); }); // nor does a second Esc
   dlg.showModal();
 })();
+
+// Submission form: show the fields of the chosen track, and live word counts.
+(function () {
+  var form = document.getElementById('sf');
+  if (!form) return;
+  function apply() {
+    var r = form.querySelector('input[name="track"]:checked');
+    var track = r ? r.value : 'rejected';
+    form.dataset.track = track;
+    form.querySelectorAll('[data-show]').forEach(function (el) {
+      var on = el.dataset.show === track;
+      el.hidden = !on;
+      // hidden fields are not sent, so the server never stores the other track's text
+      el.querySelectorAll('input,select,textarea').forEach(function (i) { i.disabled = !on; });
+    });
+  }
+  form.querySelectorAll('input[name="track"]').forEach(function (r) { r.addEventListener('change', apply); });
+  apply();
+  form.querySelectorAll('textarea[data-words]').forEach(function (ta) {
+    var out = ta.parentNode.querySelector('output.wc');
+    var lim = ta.dataset.words.split('-').map(Number);
+    function count() {
+      var n = ta.value.trim() ? ta.value.trim().split(/\s+/).length : 0;
+      if (out) { out.textContent = '(' + n + ')'; out.classList.toggle('bad', n > 0 && (n < lim[0] || n > lim[1])); }
+    }
+    ta.addEventListener('input', count);
+    count();
+  });
+  var errs = document.getElementById('formErrors');
+  if (errs) errs.focus();
+})();

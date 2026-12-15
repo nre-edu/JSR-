@@ -54,7 +54,7 @@ foreach (array_merge(glob(JSR_ROOT . '/templates/*.php'), glob(JSR_ROOT . '/app/
     preg_match_all("/'((?:install|error|home|track|paper)\\.[a-z0-9_]+)'/", (string) file_get_contents($f), $m2);
     $keysUsed = array_merge($keysUsed, $m[1], $m2[1]);
 }
-$keysUsed = array_filter($keysUsed, static fn ($k) => !str_ends_with($k, '.')); // skip dynamic prefixes like 'track.'
+$keysUsed = array_filter($keysUsed, static fn ($k) => !str_ends_with($k, '.') && !str_ends_with($k, '_')); // skip dynamic prefixes like 'track.'
 $missing = array_diff(array_unique($keysUsed), array_keys($ar));
 check('every literal key used in code exists', !$missing, implode(', ', $missing));
 
@@ -122,7 +122,7 @@ if (!$dsn) {
     $cfgFile = $tmp . '/config.php';
     file_put_contents($cfgFile, '<?php return ' . var_export([
         'env' => 'production', 'base_url' => "http://127.0.0.1:$port", 'default_lang' => 'ar',
-        'db' => $db, 'storage_path' => $tmp, 'install_token' => $token,
+        'db' => $db, 'storage_path' => $tmp, 'install_token' => $token, 'open_all_sections' => true, 'submit_min_seconds' => 2,
     ], true) . ';');
 
     $cmd = sprintf('JSR_CONFIG=%s exec php -S 127.0.0.1:%d -t %s %s', escapeshellarg($cfgFile), $port, escapeshellarg(JSR_ROOT . '/public'), escapeshellarg(JSR_ROOT . '/public/index.php'));
@@ -135,7 +135,8 @@ if (!$dsn) {
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar,
             CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers, CURLOPT_TIMEOUT => 20]);
         if ($post) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post));
+            $multipart = (bool) array_filter($post, static fn ($v) => $v instanceof CURLFile);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $multipart ? $post : http_build_query($post));
         }
         $raw = (string) curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
@@ -168,7 +169,7 @@ if (!$dsn) {
             && (int) $pdo->query("SELECT COUNT(*) FROM declarations WHERE track <> 'all'")->fetchColumn() === 2);
         $admin = $pdo->query("SELECT email, password_hash, role FROM users")->fetchAll(PDO::FETCH_ASSOC);
         check('one admin, email lower-cased, password hashed', count($admin) === 1 && $admin[0]['email'] === 'admin@example.invalid' && password_verify('a long enough password', $admin[0]['password_hash']) && $admin[0]['role'] === 'admin');
-        check('migrations recorded', (int) $pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn() === 2);
+        check('migrations recorded', (int) $pdo->query('SELECT COUNT(*) FROM schema_migrations')->fetchColumn() === count(glob(JSR_ROOT . '/database/migrations/*.sql')));
         check('Arabic stored intact', $pdo->query("SELECT name_ar FROM categories WHERE slug='nurs'")->fetchColumn() === 'التمريض');
 
         [$c, , $b] = $http('GET', '/install');
@@ -230,6 +231,121 @@ if (!$dsn) {
         check('sitemap lists 6 papers x 2 languages', $c === 200 && str_contains($h, 'application/xml') && substr_count($b, '/paper/JSR-') === 6 * 2 * 3);
         [$c, , $b] = $http('GET', '/robots.txt');
         check('robots.txt with absolute sitemap', $c === 200 && str_contains($b, "Sitemap: http://127.0.0.1:$port/sitemap.xml"));
+
+
+        // Phase 3: submission form, uploads, PDF download, reader reports
+        file_put_contents($tmp . '/paper.pdf', "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+        file_put_contents($tmp . '/fake.pdf', "<?php echo 'x'; ?>");
+        file_put_contents($tmp . '/proof.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+        $words = static fn (int $n, string $w = 'word'): string => implode(' ', array_fill(0, $n, $w));
+        [$c, , $b] = $http('GET', '/en/submit');
+        check('submit form renders', $c === 200 && str_contains($b, 'enctype="multipart/form-data"') && str_contains($b, 'name="website"'), "code $c");
+        check('submit link in nav', str_contains($b, 'href="/en/submit"'));
+        $declIds = $pdo->query("SELECT id, track FROM declarations")->fetchAll(PDO::FETCH_KEY_PAIR);
+        $stamp = static fn (string $html): string => preg_match('/name="form_stamp" value="([^"]+)"/', $html, $m) ? $m[1] : '';
+        $form = static function (string $track, array $over = []) use ($csrf, &$b, $stamp, $declIds, $words, $tmp): array {
+            $f = ['_csrf' => $csrf($b), 'form_stamp' => $stamp($b), 'track' => $track, 'why_publish' => 'Readers learn how a small sample misleads.',
+                'title_ar' => 'عنوان تجريبي', 'title_en' => 'A test title', 'category' => 'med', 'language' => 'en',
+                'abstract_ar' => $words(160, 'كلمة'), 'abstract_en' => $words(160), 'keywords' => 'one, two, three',
+                'research_type' => 'review', 'ai_level' => 'assist', 'ai_tools' => 'Some assistant',
+                'author_name' => 'Test Author', 'affiliation' => 'Test University', 'author_email' => 'Author@Example.invalid',
+                'orcid' => '0000-0002-1825-0097', 'show_author' => '1', 'coauthors' => "Co One | Uni | co1@example.invalid",
+                'human_subjects' => '0', 'coi' => 'None', 'license' => 'CC BY 4.0', 'signature' => 'test  author',
+                'file' => new CURLFile($tmp . '/paper.pdf', 'application/pdf', 'paper.pdf')];
+            if ($track === 'rejected') {
+                $f += ['venue_type' => 'journal', 'venue_name' => 'Some Journal', 'rejected_on' => '2025-05-01',
+                    'rejection_stage' => 'review', 'reasons[0]' => 'method', 'rejection_summary' => $words(120),
+                    'proof' => new CURLFile($tmp . '/proof.png', 'image/png', 'proof.png')];
+            } else {
+                $f += ['idea_sentence' => 'One line idea', 'core_idea' => 'The idea', 'expected_rejection' => 'No data', 'limitations' => 'Many'];
+            }
+            $i = 0;
+            foreach ($declIds as $id => $t) {
+                if ($t === 'all' || $t === $track) {
+                    $f['decl[' . $i++ . ']'] = (string) $id;
+                }
+            }
+            return array_merge($f, $over);
+        };
+        [$c, , $b2] = $http('POST', '/en/submit', $form('rejected'));
+        check('posting at once is treated as a bot', $c === 400 && str_contains($b2, t('v.bot')), "code $c");
+        check('forged form stamp is a bot', $http('POST', '/en/submit', $form('rejected', ['form_stamp' => '1700000000.' . str_repeat('a', 32)]))[0] === 400);
+        sleep(2);
+        [$c, , $b2] = $http('POST', '/en/submit', $form('rejected', ['website' => 'http://spam']));
+        check('honeypot refused', $c === 400);
+        [$c, , $b2] = $http('POST', '/en/submit', $form('rejected', ['_csrf' => 'bad']));
+        check('submit bad CSRF refused, files asked again', $c === 400 && str_contains($b2, e(t('v.files_again'))));
+        check('expired form keeps its original stamp', $stamp($b2) === $stamp($b));
+        [$c, , $b2] = $http('POST', '/en/submit', $form('rejected', ['decl[x][0]' => '1', 'reasons[y][0]' => 'z', 'coauthors' => "A | U | author@example.invalid"]));
+        check('nested arrays and duplicate co-author: clean 422', $c === 422 && str_contains($b2, e(t('v.coauthor_dup', ['n' => 1]))), "code $c");
+        $before = (int) $pdo->query('SELECT COUNT(*) FROM papers')->fetchColumn();
+        [$c, , $b2] = $http('POST', '/en/submit', $form('rejected', ['abstract_en' => $words(20), 'reasons[0]' => 'nope', 'signature' => 'Someone Else',
+            'file' => new CURLFile($tmp . '/fake.pdf', 'application/pdf', 'fake.pdf')]));
+        check('invalid submission: 422 with messages', $c === 422 && str_contains($b2, 'aria-invalid="true"') && str_contains($b2, 'role="alert"'), "code $c");
+        check('invalid submission keeps typed text', str_contains($b2, 'Readers learn how a small sample misleads.'));
+        check('fake PDF refused by content', str_contains($b2, e(t('v.file_type', ['field' => rtrim(t('sub.file'), ' *'), 'mb' => 10]))));
+        check('nothing saved on error', (int) $pdo->query('SELECT COUNT(*) FROM papers')->fetchColumn() === $before);
+        [$c, $h] = $http('POST', '/en/submit', $form('rejected'));
+        check('valid rejected submission redirects to done', $c === 303 && str_contains($h, '/en/submit/done'), "code $c");
+        $new = $pdo->query("SELECT * FROM papers ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        check('saved as pending with next reference', $new['status'] === 'pending' && $new['ref_code'] === 'JSR-' . gmdate('Y') . '-' . sprintf('%04d', $before + 1), $new['ref_code']);
+        check('idea fields cleared on rejected track', $new['idea_sentence'] === null && $new['venue_name'] === 'Some Journal');
+        check('files stored outside the web root', is_file($tmp . '/uploads/' . $new['file_path']) && is_file($tmp . '/uploads/' . $new['proof_path']) && str_ends_with($new['proof_path'], '.png'));
+        $auth = $pdo->query("SELECT email, is_corresponding, consent_token FROM authors WHERE paper_id = {$new['id']} ORDER BY sort_order")->fetchAll(PDO::FETCH_ASSOC);
+        check('author + co-author saved, email lower-cased, consent token', count($auth) === 2 && $auth[0]['email'] === 'author@example.invalid' && strlen((string) $auth[1]['consent_token']) === 64);
+        check('reasons and declarations saved', (int) $pdo->query("SELECT COUNT(*) FROM paper_reasons WHERE paper_id = {$new['id']}")->fetchColumn() === 1
+            && (int) $pdo->query("SELECT COUNT(*) FROM paper_declarations WHERE paper_id = {$new['id']}")->fetchColumn() === count(array_filter($declIds, static fn ($t) => $t !== 'idea')));
+        [$c, $h] = $http('POST', '/en/submit', $form('rejected'));
+        check('double submit stores nothing new, same receipt', $c === 303 && (int) $pdo->query('SELECT COUNT(*) FROM papers')->fetchColumn() === $before + 1);
+        [$c, , $b2] = $http('GET', '/en/submit/done');
+        check('done page shows reference', $c === 200 && str_contains($b2, $new['ref_code']));
+        check('pending submission not public', $http('GET', '/en/paper/' . $new['ref_code'])[0] === 404);
+
+        [$c, , $b] = $http('GET', '/en/submit');
+        sleep(2);
+        [$c, $h] = $http('POST', '/en/submit', $form('idea', ['venue_name' => 'should be dropped']));
+        check('valid idea submission', $c === 303, "code $c");
+        $idea = $pdo->query("SELECT * FROM papers ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        check('idea saved without proof or venue', $idea['track'] === 'idea' && $idea['proof_path'] === null && $idea['venue_name'] === null);
+        [$c, , $b] = $http('GET', '/en/submit');
+        sleep(2);
+        [$c, , $b2] = $http('POST', '/en/submit', $form('idea', ['title_en' => 'Another idea']));
+        check('second idea in the same month refused', $c === 422 && str_contains($b2, e(t('v.idea_limit'))), "code $c");
+        $pdo->exec("UPDATE papers SET submitter_ip = INET6_ATON('127.0.0.1'), submitted_at = UTC_TIMESTAMP() WHERE status <> 'approved'");
+        $pdo->exec("UPDATE papers SET submitter_ip = INET6_ATON('127.0.0.1'), submitted_at = UTC_TIMESTAMP() WHERE status = 'approved' LIMIT 3");
+        [$c, , $b] = $http('GET', '/en/submit');
+        sleep(2);
+        [$c] = $http('POST', '/en/submit', $form('rejected'));
+        check('IP daily limit', $c === 429, "code $c");
+        $pdo->exec("UPDATE papers SET submitter_ip = NULL");
+
+        // PDF download: only for published papers with a file
+        $pdo->exec("UPDATE papers SET file_path = " . $pdo->quote($new['file_path']) . " WHERE ref_code = 'JSR-2026-0001'");
+        [$c, $h, $b2] = $http('GET', '/en/paper/JSR-2026-0001/pdf');
+        check('PDF served for published paper', $c === 200 && str_contains($h, 'application/pdf') && str_starts_with($b2, '%PDF-'), "code $c");
+        check('PDF has strict CSP', str_contains($h, "default-src 'none'"));
+        [$c] = $http('GET', '/en/paper/' . $new['ref_code'] . '/pdf');
+        check('PDF of pending paper is 404', $c === 404);
+        [$c] = $http('GET', '/en/paper/JSR-2026-0002/pdf');
+        check('paper without file: 404', $c === 404);
+        [, , $b2] = $http('GET', '/en/paper/JSR-2026-0001');
+        check('paper page links PDF and report', str_contains($b2, '/en/paper/JSR-2026-0001/pdf') && str_contains($b2, '/en/paper/JSR-2026-0001/report'));
+
+        // Reader report
+        [$c, , $b] = $http('GET', '/ar/paper/JSR-2026-0001/report');
+        check('report form', $c === 200 && str_contains($b, 'name="reason"') && str_contains($b, 'noindex'), "code $c");
+        [$c] = $http('POST', '/ar/paper/JSR-2026-0001/report', ['_csrf' => $csrf($b), 'reason' => 'bogus', 'details' => '']);
+        check('invalid report 422', $c === 422);
+        [$c, $h] = $http('POST', '/ar/paper/JSR-2026-0001/report', ['_csrf' => $csrf($b), 'reason' => 'copyright', 'details' => 'Copied from my book', 'email' => 'Me@Example.invalid']);
+        check('report saved and redirected', $c === 303 && (int) $pdo->query("SELECT COUNT(*) FROM reports WHERE reason='copyright' AND reporter_email='me@example.invalid' AND reporter_ip IS NOT NULL")->fetchColumn() === 1, "code $c");
+        [$c, , $b2] = $http('GET', '/en/paper/JSR-2026-0001/report?sent=1');
+        check('report thank-you shown', $c === 200 && str_contains($b2, e(t('rep.thanks'))));
+        [$c] = $http('GET', '/ar/paper/' . $new['ref_code'] . '/report');
+        check('no report form for unpublished paper', $c === 404);
+        for ($i = 0; $i < 5; $i++) {
+            [$c] = $http('POST', '/ar/paper/JSR-2026-0001/report', ['_csrf' => $csrf($b), 'reason' => 'other', 'details' => "x$i"]);
+        }
+        check('report IP limit', $c === 429, "code $c");
 
         $http('GET', '/en/'); // last language visited = en
         [$c, $h] = $http('GET', '/', [], ['Accept-Language: fr']);

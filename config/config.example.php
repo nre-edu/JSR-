@@ -28,6 +28,9 @@ return [
     // Where uploads, logs and the install lock live. null = <app>/storage. Must not be inside public_html.
     'storage_path' => null,
 
+    // Submissions are open only for sections that have an editor. true opens every section (preview / testing only).
+    'open_all_sections' => false,
+
     // Web installer (/install). Leave EMPTY normally.
     // To install or apply new database migrations: put a long random value here (at least 32 characters),
     // open https://<site>/install, enter it, then set it back to ''.

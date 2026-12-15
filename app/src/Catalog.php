@@ -14,7 +14,7 @@ final class Catalog
         p.venue_type, p.venue_name, p.hide_venue, p.rejection_stage, p.rejection_summary,
         p.idea_sentence, p.core_idea, p.expected_rejection, p.limitations, p.test_plan, p.lessons,
         p.ethics_ref, p.coi, p.data_url, p.license, p.show_author, p.extra_notice, p.editor_note,
-        p.published_at, p.updated_at, p.views';
+        p.published_at, p.updated_at, p.views, (p.file_path IS NOT NULL) AS has_pdf';
     public const REF_PATTERN = '/^JSR-\d{4}-\d{4,6}$/';
 
     public static function categories(): array
@@ -136,6 +136,13 @@ final class Catalog
                        ORDER BY is_corresponding DESC, sort_order, id', [$p['id']])
             : [];
         return $p;
+    }
+
+    /** Stored PDF path of a paper (kept out of PUBLIC_COLUMNS on purpose). */
+    public static function filePath(int $id): ?string
+    {
+        $v = Db::value('SELECT file_path FROM papers WHERE id = ?', [$id]);
+        return is_string($v) ? $v : null;
     }
 
     /** Counts a view; skips obvious bots. Best effort, never breaks the page. */

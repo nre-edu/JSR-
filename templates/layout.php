@@ -44,6 +44,7 @@ $base = rtrim((string) Jsr\App::config('base_url', ''), '/');
   <a class="logo" href="<?= e(lurl('/')) ?>"><?= e(t('site.name')) ?> <small><span lang="en" dir="ltr"><?= e(t('site.full')) ?></span> · <?= e(t('site.tagline')) ?></small></a>
   <nav aria-label="<?= e(t('nav.main')) ?>">
    <a href="<?= e(lurl('/')) ?>"<?= ($page ?? '') === 'home' ? ' class="on" aria-current="page"' : '' ?>><?= e(t('nav.home')) ?></a>
+   <a href="<?= e(lurl('/submit')) ?>"<?= ($page ?? '') === 'submit' ? ' class="on" aria-current="page"' : '' ?>><?= e(t('nav.submit')) ?></a>
    <a href="<?= e(lurl('/disclaimer')) ?>"<?= ($page ?? '') === 'disclaimer' ? ' class="on" aria-current="page"' : '' ?>><?= e(t('nav.disclaimer')) ?></a>
   </nav>
   <button class="btn" id="themeBtn" type="button" data-light="<?= e(t('theme.to_light')) ?>" data-dark="<?= e(t('theme.to_dark')) ?>"><?= e(t('theme.to_light')) ?></button>
