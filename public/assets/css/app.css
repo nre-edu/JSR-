@@ -109,3 +109,17 @@ dialog.dlg::backdrop{background:rgb(0 0 0/.6)}
 dialog.dlg .row{margin-top:14px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .prose-page h2{font-size:20px;margin-top:1.4em}
+/* Phase 3: submission and report forms */
+.hp{position:absolute;inset-inline-start:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;opacity:0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}}
+fieldset.inner{border-style:dashed}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+textarea{min-height:110px;resize:vertical}textarea.short{min-height:70px}
+[aria-invalid="true"]{border-color:var(--red);outline:1px solid var(--red)}
+output.wc{font-variant-numeric:tabular-nums}output.wc.bad{color:var(--red);font-weight:600}
+.notice ul{margin:.4em 0 0;padding-inline-start:20px}
+.actions{margin:18px 0}
+[hidden]{display:none!important}
+/* An empty dir="auto" field is LTR, which garbles an Arabic placeholder: follow the page direction until something is typed. */
+[dir=rtl] input[dir=auto]:placeholder-shown,[dir=rtl] textarea[dir=auto]:placeholder-shown{direction:rtl}

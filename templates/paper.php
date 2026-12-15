@@ -69,6 +69,11 @@ $published = substr((string) $p['published_at'], 0, 10);
 
   <?php if ($p['keywords']): ?><p class="meta"><b><?= e(t('paper.keywords')) ?>:</b> <span dir="auto"><?= e($p['keywords']) ?></span></p><?php endif; ?>
 
+  <div class="row actions">
+   <?php if (!empty($p['has_pdf'])): ?><a class="btn p" href="<?= e(lurl('/paper/' . $p['ref_code'] . '/pdf')) ?>" type="application/pdf"><?= e(t('paper.pdf')) ?></a><?php endif; ?>
+   <a class="btn" href="<?= e(lurl('/paper/' . $p['ref_code'] . '/report')) ?>" rel="nofollow"><?= e(t('paper.report')) ?></a>
+  </div>
+
   <div class="box cite">
    <h3><?= e(t('paper.cite')) ?></h3>
    <p dir="auto"><?= e($authors ? implode(t('list.sep'), $authors) : t('paper.author_hidden')) ?> (<?= e(substr($published, 0, 4)) ?>). <?= e(loc($p, 'title')) ?>. [<?= e(t($isIdea ? 'paper.cite_idea' : 'paper.cite_rejected')) ?>]. Journal of Synthetic Research, <span dir="ltr"><?= e($p['ref_code']) ?></span>.</p>

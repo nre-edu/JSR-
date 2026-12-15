@@ -65,6 +65,13 @@ final class App
         return rtrim($base, '/') . ($sub !== '' ? '/' . ltrim($sub, '/') : '');
     }
 
+    /** Server-side key for signing small values. config app_secret if set, else derived from the private database settings. */
+    public static function secret(): string
+    {
+        $s = (string) self::config('app_secret', '');
+        return $s !== '' ? $s : hash('sha256', 'jsr|' . json_encode(self::config('db')) . '|' . JSR_ROOT);
+    }
+
     public static function log(string $message, array $context = []): void
     {
         $line = sprintf("[%s] %s %s\n", gmdate('c'), $message, $context ? json_encode($context, JSON_UNESCAPED_UNICODE) : '');
