@@ -1,5 +1,5 @@
 <?php
-/** @var string $content @var string $title @var string $page */
+/** @var string $content @var string $title @var string $page @var ?array $editor @var ?string $edNav */
 use Jsr\Http;
 use Jsr\Lang;
 
@@ -42,11 +42,22 @@ $base = rtrim((string) Jsr\App::config('base_url', ''), '/');
 <header>
  <div class="top">
   <a class="logo" href="<?= e(lurl('/')) ?>"><?= e(t('site.name')) ?> <small><span lang="en" dir="ltr"><?= e(t('site.full')) ?></span> · <?= e(t('site.tagline')) ?></small></a>
+  <?php if (!empty($editor)): $on = static fn (string $k): string => ($edNav ?? '') === $k ? ' class="on" aria-current="page"' : ''; ?>
+  <nav aria-label="<?= e(t('ed.nav')) ?>">
+   <a href="<?= e(lurl('/editor')) ?>"<?= $on('queue') ?>><?= e(t('ed.nav_queue')) ?></a>
+   <a href="<?= e(lurl('/editor/reports')) ?>"<?= $on('reports') ?>><?= e(t('ed.nav_reports')) ?></a>
+   <a href="<?= e(lurl('/editor/outbox')) ?>"<?= $on('outbox') ?>><?= e(t('ed.nav_outbox')) ?></a>
+   <?php if ($editor['role'] === 'admin'): ?><a href="<?= e(lurl('/editor/users')) ?>"<?= $on('users') ?>><?= e(t('ed.nav_users')) ?></a><?php endif; ?>
+   <a href="<?= e(lurl('/')) ?>"><?= e(t('ed.nav_site')) ?></a>
+  </nav>
+  <form method="post" action="<?= e(lurl('/editor/logout')) ?>" class="inline"><?= csrf_field() ?><button class="btn" type="submit" title="<?= e($editor['email']) ?>"><?= e(t('ed.logout')) ?></button></form>
+  <?php else: ?>
   <nav aria-label="<?= e(t('nav.main')) ?>">
    <a href="<?= e(lurl('/')) ?>"<?= ($page ?? '') === 'home' ? ' class="on" aria-current="page"' : '' ?>><?= e(t('nav.home')) ?></a>
    <a href="<?= e(lurl('/submit')) ?>"<?= ($page ?? '') === 'submit' ? ' class="on" aria-current="page"' : '' ?>><?= e(t('nav.submit')) ?></a>
    <a href="<?= e(lurl('/disclaimer')) ?>"<?= ($page ?? '') === 'disclaimer' ? ' class="on" aria-current="page"' : '' ?>><?= e(t('nav.disclaimer')) ?></a>
   </nav>
+  <?php endif; ?>
   <button class="btn" id="themeBtn" type="button" data-light="<?= e(t('theme.to_light')) ?>" data-dark="<?= e(t('theme.to_dark')) ?>"><?= e(t('theme.to_light')) ?></button>
   <a class="btn" id="langBtn" href="<?= e($switchUrl) ?>" lang="<?= e($other) ?>" hreflang="<?= e($other) ?>" aria-label="<?= e(t('lang.switch_label')) ?>"><?= e(t('lang.switch')) ?></a>
  </div>

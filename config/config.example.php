@@ -31,6 +31,14 @@ return [
     // Submissions are open only for sections that have an editor. true opens every section (preview / testing only).
     'open_all_sections' => false,
 
+    // Emails (decisions, co-author confirmations, editor invitations). Every email is kept in the outbox.
+    // enabled = false: nothing is sent; editors send them by hand from "Emails" in the editor area.
+    // enabled = true: sent with PHP mail(). On Hostinger create the mailbox first and use it as 'from'.
+    'mail' => ['enabled' => false, 'from' => '', 'from_name' => 'JSR'],
+
+    // Optional key for signing form stamps. Empty = derived from the private database settings.
+    'app_secret' => '',
+
     // Web installer (/install). Leave EMPTY normally.
     // To install or apply new database migrations: put a long random value here (at least 32 characters),
     // open https://<site>/install, enter it, then set it back to ''.
