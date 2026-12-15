@@ -123,3 +123,25 @@ output.wc{font-variant-numeric:tabular-nums}output.wc.bad{color:var(--red);font-
 [hidden]{display:none!important}
 /* An empty dir="auto" field is LTR, which garbles an Arabic placeholder: follow the page direction until something is typed. */
 [dir=rtl] input[dir=auto]:placeholder-shown,[dir=rtl] textarea[dir=auto]:placeholder-shown{direction:rtl}
+/* Editor area */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th,.tbl td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+.tbl th{color:var(--mute);font-weight:600;white-space:nowrap}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tr.off td{opacity:.55}
+.ed-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:28px;align-items:start}
+@media(max-width:900px){.ed-grid{grid-template-columns:minmax(0,1fr)}}
+.sticky{position:sticky;top:12px}
+.dl{display:grid;grid-template-columns:minmax(120px,max-content) minmax(0,1fr);gap:6px 16px;margin:0 0 18px}
+.dl dt{color:var(--mute)}.dl dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:600px){.dl{grid-template-columns:minmax(0,1fr)}.dl dd{margin-bottom:8px}}
+.plain{list-style:none;padding:0;margin:0 0 18px;display:grid;gap:10px}
+.inline-form{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.inline-form label{flex:1 1 220px}
+form.inline{display:inline}
+pre.mail{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--card);padding:12px;border-radius:10px}
+input.copy{width:100%;font-family:ui-monospace,monospace;font-size:13px}
+.pc .form{margin-top:8px}
+.page-editor h2{margin:28px 0 12px}.page-editor .box h2,.page-editor aside h2{margin-top:0}

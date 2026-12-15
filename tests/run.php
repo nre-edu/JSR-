@@ -347,6 +347,114 @@ if (!$dsn) {
         }
         check('report IP limit', $c === 429, "code $c");
 
+        // Phase 4: editor area
+        [$c, $h] = $http('GET', '/en/editor');
+        check('editor area needs sign-in', $c === 302 && str_contains($h, '/en/editor/login'), "code $c");
+        [$c, $h, $b] = $http('GET', '/en/editor/login');
+        check('login page, noindex, no-store', $c === 200 && str_contains($b, 'name="password"') && str_contains($h, 'no-store') && str_contains($h, 'X-Robots-Tag: noindex'));
+        [$c] = $http('POST', '/en/editor/login', ['_csrf' => $csrf($b), 'email' => 'admin@example.invalid', 'password' => 'wrong password!!']);
+        check('wrong password 401', $c === 401, "code $c");
+        [$c, $h] = $http('POST', '/en/editor/login', ['_csrf' => $csrf($b), 'email' => 'ADMIN@example.invalid', 'password' => 'a long enough password']);
+        check('admin signs in', $c === 303 && str_contains($h, '/en/editor'), "code $c");
+        check('failed attempts cleared on success', (int) $pdo->query("SELECT COUNT(*) FROM login_attempts WHERE email='admin@example.invalid'")->fetchColumn() === 0);
+        [$c, , $b] = $http('GET', '/en/editor?status=pending');
+        check('queue lists pending papers', $c === 200 && str_contains($b, $new['ref_code']) && str_contains($b, 'JSR-2026-0004'), "code $c");
+        check('editor nav and sign-out', str_contains($b, '/en/editor/users') && str_contains($b, '/en/editor/logout'));
+        [$c, , $b] = $http('GET', '/en/editor/paper/' . $new['id']);
+        check('review page shows private data', $c === 200 && str_contains($b, 'author@example.invalid') && str_contains($b, 'Readers learn how a small sample misleads.') && str_contains($b, 'Some Journal'));
+        [$c, $h, $b2] = $http('GET', '/en/editor/paper/' . $new['id'] . '/file/proof');
+        check('proof downloads as attachment', $c === 200 && str_contains($h, 'image/png') && str_contains($h, 'attachment'));
+        [$c] = $http('GET', '/en/editor/paper/' . $new['id'] . '/file/../../x');
+        check('bad file kind 404', $c === 404);
+        $decide = static fn (array $f) => $http('POST', '/en/editor/paper/' . $new['id'], $f + ['_csrf' => $csrf($b)]);
+        [$c] = $http('POST', '/en/editor/paper/' . $new['id'], ['_csrf' => 'bad', 'action' => 'approved']);
+        check('decision needs CSRF', $c === 400);
+        [$c, , $b2] = $decide(['action' => 'approved', 'checklist' => ['c1', 'c2']]);
+        check('cannot publish without required checklist', $c === 422 && str_contains($b2, e(t('ed.err_checklist'))), "code $c");
+        $checks = ['checklist[0]' => 'c1', 'checklist[1]' => 'c2', 'checklist[2]' => 'c3', 'checklist[3]' => 'c4', 'checklist[4]' => 'c5'];
+        [$c] = $decide(['action' => 'approved', 'editor_note' => 'PUBLIC NOTE for readers', 'internal_note' => 'SECRET INTERNAL NOTE', 'extra_notice' => 'medical'] + $checks);
+        check('publish decision saved', $c === 303, "code $c");
+        $row = $pdo->query("SELECT status, published_at, editor_note, editor_internal_note, extra_notice FROM papers WHERE id = {$new['id']}")->fetch(PDO::FETCH_ASSOC);
+        check('paper approved with both notes', $row['status'] === 'approved' && $row['published_at'] !== null && $row['editor_note'] === 'PUBLIC NOTE for readers' && $row['editor_internal_note'] === 'SECRET INTERNAL NOTE' && $row['extra_notice'] === 'medical');
+        check('decision logged with checklist', $pdo->query("SELECT checklist FROM editorial_log WHERE paper_id = {$new['id']} AND action = 'approved'")->fetchColumn() === '["c1","c2","c3","c4","c5"]');
+        $mails = $pdo->query("SELECT to_email, status, body FROM mail_outbox WHERE paper_id = {$new['id']} ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+        check('author email + co-author consent email waiting (sending off)', count($mails) === 2 && $mails[0]['to_email'] === 'author@example.invalid' && $mails[1]['to_email'] === 'co1@example.invalid' && $mails[0]['status'] === 'manual');
+        check('internal note never in emails', !str_contains($mails[0]['body'] . $mails[1]['body'], 'SECRET'));
+        [$c, , $b2] = $http('GET', '/en/paper/' . $new['ref_code']);
+        check('published: public page shows public note only', $c === 200 && str_contains($b2, 'PUBLIC NOTE for readers') && !str_contains($b2, 'SECRET INTERNAL NOTE'));
+        check('co-author hidden before consent', !str_contains($b2, 'Co One'));
+        $tok = (string) $pdo->query("SELECT consent_token FROM authors WHERE paper_id = {$new['id']} AND is_corresponding = 0")->fetchColumn();
+        [$c, , $b2] = $http('GET', '/en/consent/' . $tok);
+        check('consent page', $c === 200 && str_contains($b2, 'Co One') && str_contains($b2, 'noindex'));
+        [$c] = $http('POST', '/en/consent/' . $tok, ['_csrf' => $csrf($b2)]);
+        check('consent saved', $c === 303 && $pdo->query("SELECT consented_at FROM authors WHERE consent_token = " . $pdo->quote($tok))->fetchColumn() !== null);
+        check('co-author shown after consent', str_contains($http('GET', '/en/paper/' . $new['ref_code'])[2], 'Co One'));
+        check('bad consent token 404', $http('GET', '/en/consent/' . str_repeat('0', 64))[0] === 404);
+        [$c, , $b] = $http('GET', '/en/editor/paper/' . $new['id']);
+        [$c] = $decide(['action' => 'removed']);
+        check('remove needs a note', $c === 422);
+        [$c] = $decide(['action' => 'removed', 'internal_note' => 'Takedown: copyright report']);
+        check('removed paper is offline', $c === 303 && $http('GET', '/en/paper/' . $new['ref_code'])[0] === 404);
+        [$c] = $decide(['action' => 'approved'] + $checks);
+        check('cannot publish a removed paper directly', $c === 422);
+
+        // Reports, outbox
+        [$c, , $b] = $http('GET', '/en/editor/reports');
+        check('reports list', $c === 200 && str_contains($b, 'Copied from my book') && str_contains($b, 'me@example.invalid'));
+        $rid = (int) $pdo->query("SELECT id FROM reports WHERE reason = 'copyright'")->fetchColumn();
+        [$c] = $http('POST', '/en/editor/report/' . $rid, ['_csrf' => $csrf($b), 'status' => 'resolved', 'note' => 'Checked']);
+        check('report resolved', $c === 303 && $pdo->query("SELECT status FROM reports WHERE id = $rid")->fetchColumn() === 'resolved');
+        [$c, , $b] = $http('GET', '/en/editor/outbox');
+        check('outbox shows manual emails', $c === 200 && str_contains($b, 'co1@example.invalid'));
+        $mid = (int) $pdo->query("SELECT id FROM mail_outbox WHERE to_email = 'co1@example.invalid'")->fetchColumn();
+        $http('POST', '/en/editor/outbox/' . $mid, ['_csrf' => $csrf($b)]);
+        check('email marked as sent', $pdo->query("SELECT status FROM mail_outbox WHERE id = $mid")->fetchColumn() === 'done');
+
+        // Admin creates a section editor; the invitation link sets the password
+        [$c, , $b] = $http('GET', '/en/editor/users');
+        check('users page (admin)', $c === 200 && str_contains($b, 'name="op" value="sections"'));
+        [$c] = $http('POST', '/en/editor/users', ['_csrf' => $csrf($b), 'op' => 'create', 'name' => 'Section Ed', 'email' => 'ed@example.invalid', 'role' => 'section_editor']);
+        [, , $b] = $http('GET', '/en/editor/users');
+        check('invitation link shown once', $c === 303 && preg_match('#/en/editor/password/([a-f0-9]{64})#', $b, $m) === 1);
+        $invite = $m[1] ?? '';
+        check('token stored only as hash', (int) $pdo->query("SELECT COUNT(*) FROM password_tokens WHERE token_hash = " . $pdo->quote(hash('sha256', $invite)))->fetchColumn() === 1
+            && (int) $pdo->query("SELECT COUNT(*) FROM password_tokens WHERE token_hash = " . $pdo->quote($invite))->fetchColumn() === 0);
+        check('link not shown again', !str_contains($http('GET', '/en/editor/users')[2], $invite));
+        [, , $b] = $http('GET', '/en/editor');
+        $http('POST', '/en/editor/logout', ['_csrf' => $csrf($b)]);
+        check('signed out', $http('GET', '/en/editor')[0] === 302);
+        [$c, , $b] = $http('GET', '/en/editor/password/' . $invite);
+        check('invitation page', $c === 200 && str_contains($b, 'ed@example.invalid'));
+        [$c] = $http('POST', '/en/editor/password/' . $invite, ['_csrf' => $csrf($b), 'password' => 'short', 'confirm' => 'short']);
+        check('short password refused', $c === 422);
+        [$c] = $http('POST', '/en/editor/password/' . $invite, ['_csrf' => $csrf($b), 'password' => 'section editor password', 'confirm' => 'section editor password']);
+        check('password set, signed in', $c === 303 && $http('GET', '/en/editor')[0] === 200);
+        check('invitation link used up', $http('GET', '/en/editor/password/' . $invite)[0] === 404);
+        $ideaId = (int) $idea['id'];
+        check('section editor cannot see other sections', $http('GET', "/en/editor/paper/$ideaId")[0] === 404 && $http('GET', '/en/editor/users')[0] === 404);
+        $edId = (int) $pdo->query("SELECT id FROM users WHERE email = 'ed@example.invalid'")->fetchColumn();
+        $pdo->exec("UPDATE categories SET editor_id = $edId, needs_chief_approval = 1 WHERE slug = 'med'");
+        [$c, , $b] = $http('GET', "/en/editor/paper/$ideaId");
+        check('assigned section visible; health needs chief: no publish button', $c === 200 && !str_contains($b, 'value="approved"') && str_contains($b, 'value="escalated"'));
+        [$c] = $http('POST', "/en/editor/paper/$ideaId", ['_csrf' => $csrf($b), 'action' => 'approved'] + $checks);
+        check('section editor cannot force publish', $c === 422);
+        [$c] = $http('POST', "/en/editor/paper/$ideaId", ['_csrf' => $csrf($b), 'action' => 'escalated', 'internal_note' => 'Health topic']);
+        check('section editor escalates', $c === 303 && $pdo->query("SELECT status FROM papers WHERE id = $ideaId")->fetchColumn() === 'escalated');
+        check('after referral only the chief decides', !str_contains($http('GET', "/en/editor/paper/$ideaId")[2], 'name="action"'));
+        check('consent link dead once paper is offline', $http('GET', '/en/consent/' . $tok)[0] === 404);
+        $pdo->exec("UPDATE users SET is_active = 0 WHERE id = $edId");
+        check('deactivated editor is signed out at once', $http('GET', '/en/editor')[0] === 302);
+
+        // Sign-in throttling
+        [, , $b] = $http('GET', '/en/editor/login');
+        for ($i = 0; $i < 5; $i++) {
+            $http('POST', '/en/editor/login', ['_csrf' => $csrf($b), 'email' => 'admin@example.invalid', 'password' => "wrong $i wrong wrong"]);
+        }
+        [$c] = $http('POST', '/en/editor/login', ['_csrf' => $csrf($b), 'email' => 'admin@example.invalid', 'password' => 'a long enough password']);
+        check('locked after 5 failures, even with the right password', $c === 429, "code $c");
+        $pdo->exec('DELETE FROM login_attempts');
+        check('robots.txt hides editor area', str_contains($http('GET', '/robots.txt')[2], 'Disallow: /en/editor'));
+
         $http('GET', '/en/'); // last language visited = en
         [$c, $h] = $http('GET', '/', [], ['Accept-Language: fr']);
         check('/ redirects to saved language (cookie en)', $c === 302 && preg_match('#Location: /en/#i', $h) === 1, $h);

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use Jsr\Controller\EditorController;
 use Jsr\Controller\HomeController;
 use Jsr\Controller\InstallController;
 use Jsr\Controller\PaperController;
@@ -33,12 +34,31 @@ $router->post('/{lang}/paper/{ref}/report', [ReportController::class, 'submit'])
 $router->get('/{lang}/submit', [SubmitController::class, 'form']);
 $router->post('/{lang}/submit', [SubmitController::class, 'submit']);
 $router->get('/{lang}/submit/done', [SubmitController::class, 'done']);
+$router->get('/{lang}/consent/{token}', [EditorController::class, 'consentForm']);
+$router->post('/{lang}/consent/{token}', [EditorController::class, 'consentSave']);
+
+// Editor area
+$router->get('/{lang}/editor', [EditorController::class, 'queue']);
+$router->get('/{lang}/editor/login', [EditorController::class, 'loginForm']);
+$router->post('/{lang}/editor/login', [EditorController::class, 'login']);
+$router->post('/{lang}/editor/logout', [EditorController::class, 'logout']);
+$router->get('/{lang}/editor/password/{token}', [EditorController::class, 'passwordForm']);
+$router->post('/{lang}/editor/password/{token}', [EditorController::class, 'passwordSave']);
+$router->get('/{lang}/editor/paper/{id}', [EditorController::class, 'paper']);
+$router->post('/{lang}/editor/paper/{id}', [EditorController::class, 'decide']);
+$router->get('/{lang}/editor/paper/{id}/file/{kind}', [EditorController::class, 'file']);
+$router->get('/{lang}/editor/reports', [EditorController::class, 'reports']);
+$router->post('/{lang}/editor/report/{id}', [EditorController::class, 'handleReport']);
+$router->get('/{lang}/editor/outbox', [EditorController::class, 'outbox']);
+$router->post('/{lang}/editor/outbox/{id}', [EditorController::class, 'outboxDone']);
+$router->get('/{lang}/editor/users', [EditorController::class, 'users']);
+$router->post('/{lang}/editor/users', [EditorController::class, 'userSave']);
 $router->get('/{lang}/disclaimer', [HomeController::class, 'disclaimer']);
 $router->get('/sitemap.xml', [SitemapController::class, 'show']);
 $router->get('/robots.txt', static function (array $p): string {
     header('Content-Type: text/plain; charset=utf-8');
     $base = rtrim((string) Jsr\App::config('base_url', ''), '/');
-    $out = "User-agent: *\nDisallow: /install\n";
+    $out = "User-agent: *\nDisallow: /install\nDisallow: /ar/editor\nDisallow: /en/editor\nDisallow: /ar/consent/\nDisallow: /en/consent/\n";
     // Crawlers only read robots.txt at a domain root, and Sitemap must be an absolute URL.
     if (preg_match('#^https?://#', $base)) {
         $out .= "\nSitemap: " . $base . url('/sitemap.xml') . "\n";
