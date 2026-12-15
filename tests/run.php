@@ -190,6 +190,48 @@ if (!$dsn) {
         check('category counts', str_contains($b, 'Medicine and Health Sciences <b>2</b>'));
         check('switch link to Arabic', str_contains($b, 'id="langBtn" href="/ar/"'));
 
+        // Phase 2: filters, search, paper page, disclaimer, sitemap
+        [$c, , $b] = $http('GET', '/en/?track=idea');
+        check('track filter', $c === 200 && substr_count($b, 'class="pc"') === 1 && str_contains($b, 'noindex'));
+        [$c, , $b] = $http('GET', '/en/?cat=med&plang=ar');
+        check('category + language filter', substr_count($b, 'class="pc"') === 2);
+        [$c, , $b] = $http('GET', '/ar/?q=' . rawurlencode('التمريض'));
+        check('Arabic search', substr_count($b, 'class="pc"') === 1 && str_contains($b, 'JSR-2026-0005'));
+        [$c, , $b] = $http('GET', '/en/?q=' . rawurlencode('<script>x'));
+        check('search escaped, no results', $c === 200 && !str_contains($b, '<script>x') && str_contains($b, 'No published papers match'));
+        [$c, , $b] = $http('GET', '/en/?cat=nope&track=zzz&page=-4');
+        check('bad filters ignored', $c === 200 && substr_count($b, 'class="pc"') === 6);
+        [$c, , $b] = $http('GET', '/en/?q=' . rawurlencode('%'));
+        check('% is literal in search', $c === 200 && substr_count($b, 'class="pc"') < 6);
+        $v0 = (int) $pdo->query("SELECT views FROM papers WHERE ref_code='JSR-2026-0005'")->fetchColumn();
+        [$c, , $b] = $http('GET', '/ar/paper/JSR-2026-0005', [], ['User-Agent: Mozilla/5.0 test']);
+        check('paper page (Arabic)', $c === 200 && str_contains($b, 'تنبيه صحي') && str_contains($b, 'id="ack"') && str_contains($b, 'Hourly nursing rounds'));
+        check('view counted', (int) $pdo->query("SELECT views FROM papers WHERE ref_code='JSR-2026-0005'")->fetchColumn() === $v0 + 1);
+        $http('GET', '/ar/paper/JSR-2026-0005', [], ['User-Agent: Googlebot/2.1']);
+        $http('GET', '/ar/paper/JSR-2026-0005', [], ['User-Agent: Mozilla/5.0 test']);
+        check('reload not counted again', (int) $pdo->query("SELECT views FROM papers WHERE ref_code='JSR-2026-0005'")->fetchColumn() === $v0 + 1);
+        [$c] = $http('GET', '/en/?q=%ff%fe');
+        check('invalid UTF-8 search does not crash', $c === 200);
+        check('bot view not counted', (int) $pdo->query("SELECT views FROM papers WHERE ref_code='JSR-2026-0005'")->fetchColumn() === $v0 + 1);
+        check('author email never shown', !str_contains($b, 'example.invalid'));
+        [$c, , $b] = $http('GET', '/en/paper/JSR-2026-0003');
+        check('hidden author', $c === 200 && str_contains($b, 'Author not disclosed'));
+        [$c, , $b] = $http('GET', '/en/paper/JSR-2026-0007');
+        check('idea paper page', $c === 200 && str_contains($b, 'Core idea') && str_contains($b, 'never submitted for publication'));
+        [$c] = $http('GET', '/en/paper/JSR-2026-0004');
+        check('pending paper is 404', $c === 404);
+        [$c, $h] = $http('GET', '/en/paper/jsr-2026-0001');
+        check('lower-case ref redirects', $c === 301 && str_contains($h, '/en/paper/JSR-2026-0001'));
+        [$c] = $http('GET', '/en/paper/../../etc');
+        check('junk ref is 404', $c === 404);
+        [$c, , $b] = $http('GET', '/ar/disclaimer');
+        check('disclaimer', $c === 200 && str_contains($b, 'حدود المسؤولية'));
+        [$c, $h, $b] = $http('GET', '/sitemap.xml');
+        check('sitemap lists 6 papers x 2 languages', $c === 200 && str_contains($h, 'application/xml') && substr_count($b, '/paper/JSR-') === 6 * 2 * 3);
+        [$c, , $b] = $http('GET', '/robots.txt');
+        check('robots.txt with absolute sitemap', $c === 200 && str_contains($b, "Sitemap: http://127.0.0.1:$port/sitemap.xml"));
+
+        $http('GET', '/en/'); // last language visited = en
         [$c, $h] = $http('GET', '/', [], ['Accept-Language: fr']);
         check('/ redirects to saved language (cookie en)', $c === 302 && preg_match('#Location: /en/#i', $h) === 1, $h);
 

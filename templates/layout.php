@@ -9,6 +9,10 @@ $path = Http::path();
 $hasPrefix = (bool) preg_match('#^/(ar|en)(/.*)?$#', $path, $pm);
 $rest = $hasPrefix ? ($pm[2] ?? '/') : '/';
 $switchUrl = lurl($rest === '' ? '/' : $rest, $other);
+$query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+if ($query !== '' && ($page ?? '') === 'home') {
+    $switchUrl .= '?' . $query; // keep the filters when switching language
+}
 $base = rtrim((string) Jsr\App::config('base_url', ''), '/');
 ?>
 <!DOCTYPE html>
@@ -17,9 +21,9 @@ $base = rtrim((string) Jsr\App::config('base_url', ''), '/');
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= e($title ?? '') ?> · <?= e(t('site.name')) ?></title>
-<meta name="description" content="<?= e(t('site.description')) ?>">
+<meta name="description" content="<?= e($description ?? t('site.description')) ?>">
 <?php if (!empty($noindex)): ?>
-<meta name="robots" content="noindex,nofollow">
+<meta name="robots" content="<?= ($page ?? '') === 'home' ? 'noindex,follow' : 'noindex,nofollow' ?>">
 <?php elseif ($hasPrefix && $base !== ''): ?>
 <link rel="canonical" href="<?= e($base . lurl($rest, $lang)) ?>">
 <link rel="alternate" hreflang="ar" href="<?= e($base . lurl($rest, 'ar')) ?>">
@@ -40,6 +44,7 @@ $base = rtrim((string) Jsr\App::config('base_url', ''), '/');
   <a class="logo" href="<?= e(lurl('/')) ?>"><?= e(t('site.name')) ?> <small><span lang="en" dir="ltr"><?= e(t('site.full')) ?></span> · <?= e(t('site.tagline')) ?></small></a>
   <nav aria-label="<?= e(t('nav.main')) ?>">
    <a href="<?= e(lurl('/')) ?>"<?= ($page ?? '') === 'home' ? ' class="on" aria-current="page"' : '' ?>><?= e(t('nav.home')) ?></a>
+   <a href="<?= e(lurl('/disclaimer')) ?>"<?= ($page ?? '') === 'disclaimer' ? ' class="on" aria-current="page"' : '' ?>><?= e(t('nav.disclaimer')) ?></a>
   </nav>
   <button class="btn" id="themeBtn" type="button" data-light="<?= e(t('theme.to_light')) ?>" data-dark="<?= e(t('theme.to_dark')) ?>"><?= e(t('theme.to_light')) ?></button>
   <a class="btn" id="langBtn" href="<?= e($switchUrl) ?>" lang="<?= e($other) ?>" hreflang="<?= e($other) ?>" aria-label="<?= e(t('lang.switch_label')) ?>"><?= e(t('lang.switch')) ?></a>

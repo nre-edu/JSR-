@@ -1,5 +1,5 @@
 <?php
-/** @var array $categories @var array $papers @var array $counts @var bool $dbError */
+/** @var array $categories @var array $filters @var array $result @var array $counts @var bool $dbError @var bool $filtered */
 $langLabel = ['ar' => 'paper.lang_ar', 'en' => 'paper.lang_en', 'other' => 'paper.lang_other'];
 ?>
 <section class="band"><div class="wrap hero">
@@ -37,41 +37,81 @@ $langLabel = ['ar' => 'paper.lang_ar', 'en' => 'paper.lang_en', 'other' => 'pape
 
 <section class="band tight"><div class="wrap grid">
  <div>
-  <h2><?= e(t('home.published')) ?></h2>
+  <h2 id="papers"><?= e(t('home.published')) ?></h2>
   <?php if ($dbError): ?>
    <p class="notice" role="alert"><?= e(t('home.db_error')) ?></p>
   <?php else: ?>
    <p class="meta"><?= e(t('home.count', $counts)) ?></p>
-   <?php if (!$papers): ?>
-    <p class="empty"><?= e(t('home.empty')) ?></p>
+   <?php
+   $f = $filters;
+   // Build a filter URL that keeps the other filters and resets the page.
+   $fu = static function (array $change) use ($f): string {
+       $q = array_filter(array_merge(['track' => $f['track'], 'plang' => $f['plang'], 'cat' => $f['cat'], 'q' => $f['q']], $change), static fn ($v) => $v !== '' && $v !== null && $v !== 1);
+       return lurl('/') . ($q ? '?' . http_build_query($q) : '') . '#papers';
+   };
+   $chip = static fn (string $href, string $label, bool $on): string =>
+       '<a class="chip' . ($on ? ' on' : '') . '" href="' . e($href) . '"' . ($on ? ' aria-current="true"' : '') . '>' . $label . '</a>';
+   ?>
+   <form class="search" method="get" action="<?= e(lurl('/')) ?>#papers" role="search">
+    <?php foreach (['track', 'plang', 'cat'] as $k): if ($f[$k] !== ''): ?><input type="hidden" name="<?= $k ?>" value="<?= e($f[$k]) ?>"><?php endif; endforeach; ?>
+    <label class="sr" for="q"><?= e(t('filter.search')) ?></label>
+    <input id="q" type="search" name="q" value="<?= e($f['q']) ?>" placeholder="<?= e(t('filter.search')) ?>" maxlength="100" dir="auto">
+    <button class="btn" type="submit"><?= e(t('filter.search_btn')) ?></button>
+   </form>
+   <nav class="filters" aria-label="<?= e(t('filter.label')) ?>">
+    <div class="cats">
+     <?= $chip($fu(['track' => '']), e(t('filter.all_tracks')), $f['track'] === '') ?>
+     <?= $chip($fu(['track' => 'rejected']), e(t('track.rejected')), $f['track'] === 'rejected') ?>
+     <?= $chip($fu(['track' => 'idea']), e(t('track.idea')), $f['track'] === 'idea') ?>
+    </div>
+    <div class="cats">
+     <?= $chip($fu(['plang' => '']), e(t('filter.all_langs')), $f['plang'] === '') ?>
+     <?= $chip($fu(['plang' => 'ar']), e(t('filter.lang_ar')), $f['plang'] === 'ar') ?>
+     <?= $chip($fu(['plang' => 'en']), e(t('filter.lang_en')), $f['plang'] === 'en') ?>
+    </div>
+    <div class="cats">
+     <?= $chip($fu(['cat' => '']), e(t('filter.all_cats')), $f['cat'] === '') ?>
+     <?php foreach ($categories as $c): ?>
+      <?= $chip($fu(['cat' => $c['slug']]), e(loc($c, 'name')) . ' <b>' . (int) $c['papers'] . '</b>', $f['cat'] === $c['slug']) ?>
+     <?php endforeach; ?>
+    </div>
+   </nav>
+   <?php if ($filtered): ?>
+    <p class="meta" role="status"><span><?= e(t('filter.results', ['n' => $result['total']])) ?></span> <a href="<?= e(lurl('/')) ?>#papers"><?= e(t('filter.clear')) ?></a></p>
+   <?php endif; ?>
+
+   <?php if (!$result['items']): ?>
+    <p class="empty"><?= e(t($counts['total'] ? 'filter.none' : 'home.empty')) ?></p>
    <?php else: ?>
     <ul class="list">
-    <?php foreach ($papers as $p): ?>
+    <?php foreach ($result['items'] as $p): ?>
      <li class="pc">
       <span class="badge<?= $p['track'] === 'idea' ? ' idea' : '' ?>"><?= e(t('track.' . $p['track'])) ?></span>
-      <h3><?= e(loc($p, 'title')) ?></h3>
+      <h3 dir="auto"><a href="<?= e(lurl('/paper/' . $p['ref_code'])) ?>"><?= e(loc($p, 'title')) ?></a></h3>
       <?php if ($p['track'] === 'idea' && $p['idea_sentence']): ?><p class="lead" dir="auto"><?= e($p['idea_sentence']) ?></p><?php endif; ?>
+      <p class="abs" dir="auto"><?= e(mb_strimwidth(loc($p, 'abstract'), 0, 260, '…')) ?></p>
       <p class="meta">
        <span><?= e(loc(['name_ar' => $p['cat_ar'], 'name_en' => $p['cat_en']], 'name')) ?></span>
        <span><?= e(t($langLabel[$p['language']] ?? 'paper.lang_other')) ?></span>
        <time datetime="<?= e(substr((string) $p['published_at'], 0, 10)) ?>"><?= e(fmt_date($p['published_at'])) ?></time>
        <span class="ref" dir="ltr"><?= e($p['ref_code']) ?></span>
+       <?php if ($p['track'] === 'idea'): ?><span><?= e(t('card.never_submitted')) ?></span>
+       <?php elseif ($p['reasons']): ?><span><?= e(t('card.rejected_for', ['list' => implode(t('list.sep'), array_map(static fn ($r) => loc($r, 'label'), $p['reasons']))])) ?></span><?php endif; ?>
       </p>
      </li>
     <?php endforeach; ?>
     </ul>
+    <?php if ($result['pages'] > 1): ?>
+     <nav class="pager" aria-label="<?= e(t('pager.label')) ?>">
+      <?php if ($result['page'] > 1): ?><a class="btn" rel="prev" href="<?= e(str_replace('#papers', '', $fu([])) . (str_contains($fu([]), '?') ? '&' : '?') . 'page=' . ($result['page'] - 1)) ?>#papers"><?= e(t('pager.prev')) ?></a><?php endif; ?>
+      <span><?= e(t('pager.page', ['n' => $result['page'], 'total' => $result['pages']])) ?></span>
+      <?php if ($result['page'] < $result['pages']): ?><a class="btn" rel="next" href="<?= e(str_replace('#papers', '', $fu([])) . (str_contains($fu([]), '?') ? '&' : '?') . 'page=' . ($result['page'] + 1)) ?>#papers"><?= e(t('pager.next')) ?></a><?php endif; ?>
+     </nav>
+    <?php endif; ?>
    <?php endif; ?>
   <?php endif; ?>
  </div>
  <aside class="side">
-  <div class="box">
-   <h3><?= e(t('home.categories')) ?></h3>
-   <ul class="cats">
-   <?php foreach ($categories as $c): ?>
-    <li><span class="chip"><?= e(loc($c, 'name')) ?> <b><?= (int) $c['papers'] ?></b></span></li>
-   <?php endforeach; ?>
-   </ul>
-  </div>
   <div class="box">
    <h3><?= e(t('home.how_title')) ?></h3>
    <ol><li><?= e(t('home.how_1')) ?></li><li><?= e(t('home.how_2')) ?></li><li><?= e(t('home.how_3')) ?></li><li><?= e(t('home.how_4')) ?></li></ol>

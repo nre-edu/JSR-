@@ -73,3 +73,39 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 .stamp{transform-box:fill-box;transform-origin:center;animation:st .78s cubic-bezier(.3,0,.25,1) both .2s}
 @keyframes st{0%{opacity:0;transform:translateY(-46px) scale(1.85) rotate(9deg)}45%{opacity:.9;transform:translateY(-6px) scale(1.12) rotate(1deg)}58%{opacity:1;transform:translateY(0) scale(.95,.9) rotate(0)}72%{transform:scale(1.035,1.05)}86%{transform:scale(.99)}100%{opacity:1;transform:none}}
 }
+/* Phase 2: filters, search, paper page, dialog */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.search{display:flex;gap:8px;margin:14px 0 6px;max-width:560px}
+.search input{flex:1}
+.filters{display:grid;gap:8px;margin:10px 0 18px}
+.filters .cats{margin:0}
+a.chip{color:var(--ink);text-decoration:none;min-height:40px}
+a.chip:hover{border-color:var(--teal)}
+a.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+a.chip.on b{color:inherit}
+.pc h3 a{color:var(--ink);text-decoration:none}
+.pc h3 a:hover{color:var(--red);text-decoration:underline}
+.pc .abs{margin:0;color:var(--mute);font-size:15px}
+.pager{display:flex;gap:12px;align-items:center;justify-content:center;margin-top:20px;color:var(--mute)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.tag{background:var(--card);border-radius:6px;padding:2px 8px;font-size:13px;color:var(--ink);text-decoration:none}
+.badge.big{font-size:15px}
+.paper h1{margin-top:14px}
+.paper .sec{color:var(--mute);font-size:17px;margin:-4px 0 10px}
+.paper .idea-line{font-size:18px;font-weight:600}
+.paper .box{margin:16px 0}
+.paper .box p,.side .box p{margin:0}
+.side .box p{font-size:15px}
+.prose{max-width:72ch}
+.notice.block{margin:18px 0}
+.notice.alert{border:2px solid var(--red)}
+.reasons{display:grid;gap:8px;padding:0;list-style:none}
+.reasons li{border-inline-start:4px solid var(--red);padding:6px 12px;background:var(--card);border-radius:6px}
+.cite p{font-size:14px;color:var(--mute)}
+.ck{display:flex;gap:10px;align-items:flex-start;font-weight:400}
+.ck input{width:20px;height:20px;margin-top:3px;flex:none}
+dialog.dlg{border:0;border-radius:16px;max-width:520px;padding:24px;background:var(--bg);color:var(--ink)}
+dialog.dlg::backdrop{background:rgb(0 0 0/.6)}
+dialog.dlg .row{margin-top:14px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.prose-page h2{font-size:20px;margin-top:1.4em}

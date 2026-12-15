@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 use Jsr\Controller\HomeController;
 use Jsr\Controller\InstallController;
+use Jsr\Controller\PaperController;
+use Jsr\Controller\SitemapController;
 use Jsr\Http;
 use Jsr\Lang;
 use Jsr\Router;
@@ -22,6 +24,19 @@ $router->get('/', static function (array $params): string {
 $router->get('/{lang}', static fn (array $p): string => Http::redirect(lurl('/', $p['lang']), 301));
 
 $router->get('/{lang}/', [HomeController::class, 'show']);
+$router->get('/{lang}/paper/{ref}', [PaperController::class, 'show']);
+$router->get('/{lang}/disclaimer', [HomeController::class, 'disclaimer']);
+$router->get('/sitemap.xml', [SitemapController::class, 'show']);
+$router->get('/robots.txt', static function (array $p): string {
+    header('Content-Type: text/plain; charset=utf-8');
+    $base = rtrim((string) Jsr\App::config('base_url', ''), '/');
+    $out = "User-agent: *\nDisallow: /install\n";
+    // Crawlers only read robots.txt at a domain root, and Sitemap must be an absolute URL.
+    if (preg_match('#^https?://#', $base)) {
+        $out .= "\nSitemap: " . $base . url('/sitemap.xml') . "\n";
+    }
+    return $out;
+});
 
 $router->get('/install', [InstallController::class, 'form']);
 $router->post('/install', [InstallController::class, 'submit']);
