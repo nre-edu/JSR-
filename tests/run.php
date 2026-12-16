@@ -288,7 +288,7 @@ if (!$dsn) {
         [$c, $h] = $http('POST', '/en/submit', $form('rejected'));
         check('valid rejected submission redirects to done', $c === 303 && str_contains($h, '/en/submit/done'), "code $c");
         $new = $pdo->query("SELECT * FROM papers ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-        check('saved as pending with next reference', $new['status'] === 'pending' && $new['ref_code'] === 'JSR-' . gmdate('Y') . '-' . sprintf('%04d', $before + 1), $new['ref_code']);
+        check('saved unconfirmed with next reference', $new['status'] === 'incomplete' && strlen((string) $new['confirm_hash']) === 64 && $new['ref_code'] === 'JSR-' . gmdate('Y') . '-' . sprintf('%04d', $before + 1), $new['ref_code']);
         check('idea fields cleared on rejected track', $new['idea_sentence'] === null && $new['venue_name'] === 'Some Journal');
         check('files stored outside the web root', is_file($tmp . '/uploads/' . $new['file_path']) && is_file($tmp . '/uploads/' . $new['proof_path']) && str_ends_with($new['proof_path'], '.png'));
         $auth = $pdo->query("SELECT email, is_corresponding, consent_token FROM authors WHERE paper_id = {$new['id']} ORDER BY sort_order")->fetchAll(PDO::FETCH_ASSOC);
@@ -299,7 +299,32 @@ if (!$dsn) {
         check('double submit stores nothing new, same receipt', $c === 303 && (int) $pdo->query('SELECT COUNT(*) FROM papers')->fetchColumn() === $before + 1);
         [$c, , $b2] = $http('GET', '/en/submit/done');
         check('done page shows reference', $c === 200 && str_contains($b2, $new['ref_code']));
+        check('done page asks to confirm by email', str_contains($b2, e(t('sub.thanks', ['ref' => $new['ref_code']]))));
+        $linkOf = static function (int $paperId) use ($pdo): string {
+            $body = (string) $pdo->query("SELECT body FROM mail_outbox WHERE paper_id = $paperId AND subject LIKE '%" . 'Confirm' . "%' ORDER BY id DESC LIMIT 1")->fetchColumn();
+            return preg_match('#(/en/submit/confirm/[a-f0-9]{64})#', $body, $m) ? $m[1] : '';
+        };
+        $mailsNew = $pdo->query("SELECT to_email, status FROM mail_outbox WHERE paper_id = {$new['id']}")->fetchAll(PDO::FETCH_ASSOC);
+        check('confirmation email written (sending off) + resent on duplicate', count($mailsNew) === 2 && $mailsNew[0]['to_email'] === 'author@example.invalid' && $mailsNew[0]['status'] === 'manual');
+        $confirm = $linkOf((int) $new['id']);
+        check('only the latest confirmation link works', $confirm !== '' && $pdo->query("SELECT confirm_hash FROM papers WHERE id = {$new['id']}")->fetchColumn() === hash('sha256', substr($confirm, -64)));
+        [$c, , $b2] = $http('GET', '/en/editor?status=pending');
+        check('unconfirmed paper not in any editor queue', !str_contains((string) $pdo->query("SELECT status FROM papers WHERE id = {$new['id']}")->fetchColumn(), 'pending'));
+        [$c, $h, $b2] = $http('GET', $confirm);
+        check('confirm page shows a button, GET changes nothing', $c === 200 && str_contains($b2, 'name="_csrf"') && $pdo->query("SELECT status FROM papers WHERE id = {$new['id']}")->fetchColumn() === 'incomplete');
+        [$c, $h] = $http('POST', $confirm, ['_csrf' => $csrf($b2)]);
+        check('confirmed: now pending for the editor', $c === 303 && $pdo->query("SELECT status FROM papers WHERE id = {$new['id']}")->fetchColumn() === 'pending'
+            && $pdo->query("SELECT confirm_hash FROM papers WHERE id = {$new['id']}")->fetchColumn() === null);
+        [$c, , $b2] = $http('GET', $confirm . '?ok=1');
+        check('thank-you after confirming', $c === 200 && str_contains($b2, e(t('sub.confirm_done'))));
+        check('used link no longer works', $http('GET', $confirm)[0] === 404 && $http('POST', $confirm, ['_csrf' => $csrf($b2)])[0] === 404);
+        check('bad link 404', $http('GET', '/en/submit/confirm/' . str_repeat('a', 64))[0] === 404);
         check('pending submission not public', $http('GET', '/en/paper/' . $new['ref_code'])[0] === 404);
+        // Old unconfirmed submissions are purged with their files on the next submission
+        $pdo->exec("INSERT INTO papers (ref_code, track, why_publish, title_ar, title_en, category_id, language, abstract_ar, abstract_en, file_path, keywords, research_type, ai_level, human_subjects, coi, signature, status, submitted_at)
+                    SELECT 'JSR-1999-0001', track, why_publish, title_ar, title_en, category_id, language, abstract_ar, abstract_en, '1999/01/" . str_repeat('b', 32) . ".pdf', keywords, research_type, ai_level, human_subjects, coi, signature, 'incomplete', UTC_TIMESTAMP() - INTERVAL 8 DAY FROM papers WHERE id = {$new['id']}");
+        @mkdir($tmp . '/uploads/1999/01', 0777, true);
+        file_put_contents($tmp . '/uploads/1999/01/' . str_repeat('b', 32) . '.pdf', '%PDF-');
 
         [$c, , $b] = $http('GET', '/en/submit');
         sleep(2);
@@ -307,6 +332,18 @@ if (!$dsn) {
         check('valid idea submission', $c === 303, "code $c");
         $idea = $pdo->query("SELECT * FROM papers ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
         check('idea saved without proof or venue', $idea['track'] === 'idea' && $idea['proof_path'] === null && $idea['venue_name'] === null);
+        check('old unconfirmed submission purged with its file', (int) $pdo->query("SELECT COUNT(*) FROM papers WHERE ref_code = 'JSR-1999-0001'")->fetchColumn() === 0
+            && !is_file($tmp . '/uploads/1999/01/' . str_repeat('b', 32) . '.pdf'));
+        [$c, , $b] = $http('GET', '/en/submit');
+        sleep(2);
+        [$c, , $b2] = $http('POST', '/en/submit', $form('idea', ['title_en' => 'Another idea']));
+        check('unconfirmed idea does not use up the monthly slot', $c === 303, "code $c");
+        $pdo->exec("DELETE FROM papers WHERE title_en = 'Another idea'");
+        $c2 = $linkOf((int) $idea['id']);
+        [, , $b2] = $http('GET', $c2);
+        $http('POST', $c2, ['_csrf' => $csrf($b2)]);
+        $idea['status'] = $pdo->query("SELECT status FROM papers WHERE id = {$idea['id']}")->fetchColumn();
+        check('idea confirmed', $idea['status'] === 'pending');
         [$c, , $b] = $http('GET', '/en/submit');
         sleep(2);
         [$c, , $b2] = $http('POST', '/en/submit', $form('idea', ['title_en' => 'Another idea']));
@@ -377,7 +414,7 @@ if (!$dsn) {
         $row = $pdo->query("SELECT status, published_at, editor_note, editor_internal_note, extra_notice FROM papers WHERE id = {$new['id']}")->fetch(PDO::FETCH_ASSOC);
         check('paper approved with both notes', $row['status'] === 'approved' && $row['published_at'] !== null && $row['editor_note'] === 'PUBLIC NOTE for readers' && $row['editor_internal_note'] === 'SECRET INTERNAL NOTE' && $row['extra_notice'] === 'medical');
         check('decision logged with checklist', $pdo->query("SELECT checklist FROM editorial_log WHERE paper_id = {$new['id']} AND action = 'approved'")->fetchColumn() === '["c1","c2","c3","c4","c5"]');
-        $mails = $pdo->query("SELECT to_email, status, body FROM mail_outbox WHERE paper_id = {$new['id']} ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+        $mails = $pdo->query("SELECT to_email, status, body FROM mail_outbox WHERE paper_id = {$new['id']} AND subject NOT LIKE '%Confirm your submission%' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
         check('author email + co-author consent email waiting (sending off)', count($mails) === 2 && $mails[0]['to_email'] === 'author@example.invalid' && $mails[1]['to_email'] === 'co1@example.invalid' && $mails[0]['status'] === 'manual');
         check('internal note never in emails', !str_contains($mails[0]['body'] . $mails[1]['body'], 'SECRET'));
         [$c, , $b2] = $http('GET', '/en/paper/' . $new['ref_code']);

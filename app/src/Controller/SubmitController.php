@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Jsr\Controller;
 
 use Jsr\App;
+use Jsr\Db;
 use Jsr\Http;
 use Jsr\Submission;
 use Jsr\View;
@@ -41,7 +42,12 @@ final class SubmitController
             [$errors, $data] = Submission::validate($_POST, $_FILES, $categories, Submission::reasons(), Submission::declarations());
             if (!$errors && ($dup = Submission::recentDuplicate($data)) !== null) {
                 // Same paper sent twice (double click, reload): show the first one's receipt, store nothing.
-                $_SESSION['submitted_ref'] = $dup;
+                // If it is still unconfirmed, send a fresh confirmation link (the first email may not have arrived).
+                if ($dup['status'] === 'incomplete') {
+                    $paper = Db::one('SELECT id, ref_code, title_ar, title_en FROM papers WHERE id = ?', [$dup['id']]);
+                    Submission::sendConfirmation($paper, $data['author_email'], $data['author_name'], Submission::newConfirmToken((int) $dup['id']));
+                }
+                $_SESSION['submitted_ref'] = $dup['ref_code'];
                 Http::redirect(lurl('/submit/done'), 303);
             }
             if (!$errors && $data['track'] === 'idea' && Submission::ideaLimitReached($data['author_email'])) {
@@ -51,7 +57,10 @@ final class SubmitController
                 http_response_code(422);
                 return self::page($again(array_values($errors)), $_POST, array_keys($errors));
             }
-            $ref = Submission::save($data, $_FILES);
+            Submission::purgeUnconfirmed();
+            [$id, $ref, $token] = Submission::save($data, $_FILES);
+            Submission::sendConfirmation(['id' => $id, 'ref_code' => $ref, 'title_ar' => $data['title_ar'], 'title_en' => $data['title_en']],
+                $data['author_email'], $data['author_name'], $token);
         } catch (\PDOException | \RuntimeException $e) {
             App::log('submit: could not save', ['error' => $e->getMessage()]);
             http_response_code(503);
@@ -71,6 +80,33 @@ final class SubmitController
         }
         header('Cache-Control: no-store');
         return View::render('submit_done', ['ref' => $ref, 'title' => t('sub.thanks_title'), 'page' => 'submit', 'noindex' => true]);
+    }
+
+    /** Link from the confirmation email. GET only shows a button: mail scanners open links, people press buttons. */
+    public static function confirmForm(array $params): string
+    {
+        header('Cache-Control: no-store');
+        header('Referrer-Policy: no-referrer');
+        $p = Submission::findByConfirmToken((string) ($params['token'] ?? ''));
+        $done = $p === null && isset($_GET['ok']);
+        if ($p === null && !$done) {
+            http_response_code(404);
+        }
+        return View::render('submit_confirm', ['p' => $p, 'done' => $done, 'title' => t('sub.confirm_title'), 'page' => 'submit', 'noindex' => true]);
+    }
+
+    public static function confirm(array $params): string
+    {
+        header('Cache-Control: no-store');
+        $token = (string) ($params['token'] ?? '');
+        $p = Submission::findByConfirmToken($token);
+        if ($p === null || !Http::checkCsrf($_POST['_csrf'] ?? null)) {
+            http_response_code($p === null ? 404 : 400);
+            return View::render('submit_confirm', ['p' => $p, 'done' => false, 'title' => t('sub.confirm_title'), 'page' => 'submit', 'noindex' => true]);
+        }
+        Submission::confirm((int) $p['id']);
+        App::log('submit: email confirmed', ['ref' => $p['ref_code']]);
+        Http::redirect(lurl('/submit/confirm/' . $token) . '?ok=1', 303);
     }
 
     private static function page(array $errors, array $old, array $errorFields = []): string

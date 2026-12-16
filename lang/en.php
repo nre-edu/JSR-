@@ -274,7 +274,7 @@ return [
     'sub.yes' => 'Yes',
     'sub.no' => 'No',
     'sub.thanks_title' => 'Your paper has arrived',
-    'sub.thanks' => 'Submission number: {ref}. Keep it. The section editor will review it and the decision will be sent to your email. Nothing is published before the editor decides.',
+    'sub.thanks' => 'Submission number: {ref}. We sent a confirmation link to your email: open it within 7 days, or the submission is deleted. Only then does it reach the section editor. Check your spam folder if it does not arrive.',
 
     'v.required' => '{field}: required.',
     'v.too_long' => '{field}: longer than allowed ({max} characters).',
@@ -496,4 +496,11 @@ return [
     'mail.consent_subject' => 'Please confirm you are a co-author ({ref})',
     'mail.consent_body' => "Hello {name},\n\nYou were listed as a co-author of \"{title}\" ({ref}) on JSR. Your name is shown only after you confirm:\n\n{link}\n\nIf you did not take part, do not confirm.",
     'ed.no_files' => 'No files were uploaded with this record.',
+    'sub.confirm_title' => 'Confirm your submission',
+    'sub.confirm_text' => 'Press the button to confirm that you sent this paper. It goes to the section editor only after you confirm.',
+    'sub.confirm_btn' => 'I sent this paper, confirm',
+    'sub.confirm_done' => 'Thank you, your email is confirmed. The paper is now with the section editor, and the decision will reach your email.',
+    'sub.confirm_invalid' => 'This link is not valid. It may have been used already, or more than {days} days have passed. Unconfirmed submissions are deleted after {days} days; you can submit again.',
+    'mail.confirm_subject' => 'Confirm your submission {ref}',
+    'mail.confirm_body' => "Hello {name},\n\nWe received the submission \"{title}\" ({ref}) with this email address. To send it to the editor, confirm here within {days} days:\n\n{link}\n\nIf you did not submit anything, ignore this email and the submission will be deleted.",
 ];

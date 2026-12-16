@@ -104,7 +104,7 @@ final class EditorController
         $status = in_array($_GET['status'] ?? '', self::STATUSES, true) ? $_GET['status'] : (Auth::isChief($u) ? 'escalated' : 'pending');
         [$where, $args] = Auth::scope($u);
         $counts = array_fill_keys(self::STATUSES, 0);
-        foreach (Db::all("SELECT p.status, COUNT(*) n FROM papers p WHERE $where GROUP BY p.status", $args) as $r) {
+        foreach (Db::all("SELECT p.status, COUNT(*) n FROM papers p WHERE $where AND p.status <> 'incomplete' GROUP BY p.status", $args) as $r) {
             $counts[$r['status']] = (int) $r['n'];
         }
         if (!isset($_GET['status']) && $counts[$status] === 0) {
