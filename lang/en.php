@@ -503,4 +503,6 @@ return [
     'sub.confirm_invalid' => 'This link is not valid. It may have been used already, or more than {days} days have passed. Unconfirmed submissions are deleted after {days} days; you can submit again.',
     'mail.confirm_subject' => 'Confirm your submission {ref}',
     'mail.confirm_body' => "Hello {name},\n\nWe received the submission \"{title}\" ({ref}) with this email address. To send it to the editor, confirm here within {days} days:\n\n{link}\n\nIf you did not submit anything, ignore this email and the submission will be deleted.",
+    'demo.stamp' => 'Fictional example',
+    'demo.note' => 'This is a fictional paper, written only to illustrate how the journal works. It is not real research and must not be cited.',
 ];

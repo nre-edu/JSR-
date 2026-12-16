@@ -43,7 +43,7 @@ final class SubmitController
             if (!$errors && ($dup = Submission::recentDuplicate($data)) !== null) {
                 // Same paper sent twice (double click, reload): show the first one's receipt, store nothing.
                 // If it is still unconfirmed, send a fresh confirmation link (the first email may not have arrived).
-                if ($dup['status'] === 'incomplete') {
+                if ($dup['status'] === 'incomplete' && Submission::mayResendConfirmation((int) $dup['id'])) {
                     $paper = Db::one('SELECT id, ref_code, title_ar, title_en FROM papers WHERE id = ?', [$dup['id']]);
                     Submission::sendConfirmation($paper, $data['author_email'], $data['author_name'], Submission::newConfirmToken((int) $dup['id']));
                 }
@@ -57,7 +57,11 @@ final class SubmitController
                 http_response_code(422);
                 return self::page($again(array_values($errors)), $_POST, array_keys($errors));
             }
-            Submission::purgeUnconfirmed();
+            try {
+                Submission::purgeUnconfirmed();
+            } catch (\Throwable $e) {
+                App::log('submit: purge failed', ['error' => $e->getMessage()]); // never blocks a submission
+            }
             [$id, $ref, $token] = Submission::save($data, $_FILES);
             Submission::sendConfirmation(['id' => $id, 'ref_code' => $ref, 'title_ar' => $data['title_ar'], 'title_en' => $data['title_en']],
                 $data['author_email'], $data['author_name'], $token);

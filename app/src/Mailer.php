@@ -20,7 +20,9 @@ final class Mailer
         $from = (string) App::config('mail.from', '');
         $name = (string) App::config('mail.from_name', 'JSR');
         try {
-            if (App::config('mail.transport', 'smtp') === 'smtp') {
+            // SMTP when asked for, or by default once an SMTP password is configured; otherwise PHP mail().
+            $transport = (string) App::config('mail.transport', (string) App::config('mail.smtp.pass', '') !== '' ? 'smtp' : 'mail');
+            if ($transport === 'smtp') {
                 $c = (array) App::config('mail.smtp', []);
                 (new Smtp((string) ($c['host'] ?? 'smtp.hostinger.com'), (int) ($c['port'] ?? 465), (string) ($c['user'] ?? $from), (string) ($c['pass'] ?? '')))
                     ->send($from, $name, $to, $subject, $body);
@@ -31,7 +33,7 @@ final class Mailer
             }
             $headers = ['MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => '8bit',
                 'From' => Smtp::encode($name) . ' <' . $from . '>'];
-            if (!@mail($to, Smtp::encode($subject), $body, $headers, '-f' . $from)) {
+            if (!@mail($to, str_replace("\r\n ", ' ', Smtp::encode($subject)), $body, $headers, '-f' . $from)) {
                 throw new \RuntimeException('mail() returned false');
             }
             return true;

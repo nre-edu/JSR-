@@ -145,3 +145,13 @@ pre.mail{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--card)
 input.copy{width:100%;font-family:ui-monospace,monospace;font-size:13px}
 .pc .form{margin-top:8px}
 .page-editor h2{margin:28px 0 12px}.page-editor .box h2,.page-editor aside h2{margin-top:0}
+/* Demo papers: red rubber stamp "Fictional example", like the hero stamp and .badge. Plain text, so screen readers read it.
+   The rotation does not change the layout box, so the margins leave room for the tilted corners. */
+.pc-top{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap}
+.demo-stamp{display:inline-block;flex:none;width:max-content;max-width:100%;white-space:nowrap;border:3px solid var(--red);color:var(--red);border-radius:8px;
+ box-shadow:inset 0 0 0 2px var(--bg),inset 0 0 0 4px var(--red);padding:4px 14px 5px;margin:8px 6px;
+ font:700 15px/1.3 "Readex Pro","IBM Plex Sans Arabic",sans-serif;
+ transform:rotate(-8deg);transform-origin:center}
+.demo-stamp.big{display:block;font-size:clamp(20px,3vw,26px);padding:6px 20px 8px;margin:24px 10px 22px;border-width:4px;
+ box-shadow:inset 0 0 0 3px var(--bg),inset 0 0 0 5px var(--red)}
+.demo-note{color:var(--red);font-weight:600;font-size:15px;margin:-2px 0 12px}

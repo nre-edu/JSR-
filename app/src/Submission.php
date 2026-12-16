@@ -324,6 +324,13 @@ final class Submission
         );
     }
 
+    /** Re-sending is allowed at most every 10 minutes and 3 times per paper (no mail bombing through duplicates). */
+    public static function mayResendConfirmation(int $paperId): bool
+    {
+        $r = Db::one("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM mail_outbox WHERE paper_id = ? AND subject LIKE '%Confirm your submission%'", [$paperId]);
+        return (int) $r['n'] < 3 && ($r['last'] === null || strtotime($r['last'] . ' UTC') < time() - 600);
+    }
+
     /** New confirmation token for a paper (old links stop working). Returns the raw token. */
     public static function newConfirmToken(int $paperId): string
     {
@@ -375,7 +382,11 @@ final class Submission
         $ar = Lang::t('mail.confirm_body', $vars + ['title' => $paper['title_ar'], 'link' => $base . url('/ar/submit/confirm/' . $token)], 'ar');
         $en = Lang::t('mail.confirm_body', $vars + ['title' => $paper['title_en'], 'link' => $base . url('/en/submit/confirm/' . $token)], 'en');
         $subject = Lang::t('mail.confirm_subject', $vars, 'ar') . ' / ' . Lang::t('mail.confirm_subject', $vars, 'en');
-        Mailer::queue($email, $subject, $ar . "\n\n— — —\n\n" . $en . "\n", (int) $paper['id']);
+        $status = Mailer::queue($email, $subject, $ar . "\n\n— — —\n\n" . $en . "\n", (int) $paper['id']);
+        if ($status === 'sent') {
+            // Once delivered, the outbox copy must not hold a working link (only its hash is stored elsewhere).
+            Db::run("UPDATE mail_outbox SET body = REPLACE(body, ?, '[…]') WHERE paper_id = ? AND status = 'sent'", [$token, $paper['id']]);
+        }
     }
 
     /** Idea track: one submission per corresponding author per calendar month. */

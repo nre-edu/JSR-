@@ -64,10 +64,23 @@ final class Smtp
         }
     }
 
+    /** RFC 2047: non-ASCII text as encoded-words of at most 75 characters, folded; ASCII with specials is quoted. */
     public static function encode(string $s): string
     {
-        $s = str_replace(["\r", "\n"], ' ', $s);
-        return preg_match('/[^\x20-\x7e]/', $s) ? '=?UTF-8?B?' . base64_encode($s) . '?=' : $s;
+        $s = trim(str_replace(["\r", "\n"], ' ', $s));
+        if (!preg_match('/[^\x20-\x7e]/', $s)) {
+            return preg_match('/[()<>@,;:\\\\".\[\]]/', $s) ? '"' . addcslashes($s, '"\\') . '"' : $s;
+        }
+        $words = [];
+        foreach (mb_str_split($s) as $ch) {
+            $last = count($words) - 1;
+            if ($last >= 0 && strlen($words[$last] . $ch) <= 42) { // 42 bytes -> 56 base64 chars + 12 = 68
+                $words[$last] .= $ch;
+            } else {
+                $words[] = $ch;
+            }
+        }
+        return implode("\r\n ", array_map(static fn ($w) => '=?UTF-8?B?' . base64_encode($w) . '?=', $words));
     }
 
     private function cmd(string $line, int|array $ok, bool $secret = false): void
