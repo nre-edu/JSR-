@@ -190,6 +190,13 @@ if (!$dsn) {
         check('English titles used', str_contains($b, 'Dating Arabic manuscripts'));
         check('category counts', str_contains($b, 'Medicine and Health Sciences <b>2</b>'));
         check('switch link to Arabic', str_contains($b, 'id="langBtn" href="/ar/"'));
+        check('demo rows flagged is_demo on load', (int) $pdo->query('SELECT COUNT(*) FROM papers WHERE is_demo = 1')->fetchColumn() === 7);
+        check('every demo card carries the stamp', substr_count($b, 'class="demo-stamp"') === 6 && substr_count($b, '>Fictional example<') === 6);
+        // Migration 006's UPDATE (demo ref codes + @example.invalid corresponding author) finds the same rows again
+        $mark006 = array_values(array_filter(Installer::splitSql((string) file_get_contents(JSR_ROOT . '/database/migrations/006_demo_flag.sql')), static fn ($q) => str_starts_with($q, 'UPDATE')));
+        $pdo->exec('UPDATE papers SET is_demo = 0');
+        $pdo->exec($mark006[0]);
+        check('migration 006 marks exactly the 7 demo papers', count($mark006) === 1 && (int) $pdo->query('SELECT COUNT(*) FROM papers WHERE is_demo = 1')->fetchColumn() === 7);
 
         // Phase 2: filters, search, paper page, disclaimer, sitemap
         [$c, , $b] = $http('GET', '/en/?track=idea');
@@ -227,8 +234,13 @@ if (!$dsn) {
         check('junk ref is 404', $c === 404);
         [$c, , $b] = $http('GET', '/ar/disclaimer');
         check('disclaimer', $c === 200 && str_contains($b, 'حدود المسؤولية'));
+        [$c, , $b] = $http('GET', '/ar/');
+        check('Arabic demo cards carry the stamp', $c === 200 && substr_count($b, '<span class="demo-stamp">بحث وهمي للمثال</span>') === 6);
+        [$c, , $b] = $http('GET', '/ar/paper/JSR-2026-0001');
+        check('demo paper page: stamp and note near the title', $c === 200 && str_contains($b, '<p class="demo-stamp big">بحث وهمي للمثال</p>') && str_contains($b, 'class="demo-note"') && strpos($b, 'demo-stamp big') < strpos($b, '<h1'));
+        check('demo paper page is noindex, no canonical', str_contains($b, '<meta name="robots" content="noindex,nofollow">') && !str_contains($b, 'rel="canonical"'));
         [$c, $h, $b] = $http('GET', '/sitemap.xml');
-        check('sitemap lists 6 papers x 2 languages', $c === 200 && str_contains($h, 'application/xml') && substr_count($b, '/paper/JSR-') === 6 * 2 * 3);
+        check('sitemap leaves out the 6 published demo papers', $c === 200 && str_contains($h, 'application/xml') && substr_count($b, '/paper/JSR-') === 0 && substr_count($b, '<url>') === 2 * 2);
         [$c, , $b] = $http('GET', '/robots.txt');
         check('robots.txt with absolute sitemap', $c === 200 && str_contains($b, "Sitemap: http://127.0.0.1:$port/sitemap.xml"));
 
@@ -288,7 +300,7 @@ if (!$dsn) {
         [$c, $h] = $http('POST', '/en/submit', $form('rejected'));
         check('valid rejected submission redirects to done', $c === 303 && str_contains($h, '/en/submit/done'), "code $c");
         $new = $pdo->query("SELECT * FROM papers ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-        check('saved as pending with next reference', $new['status'] === 'pending' && $new['ref_code'] === 'JSR-' . gmdate('Y') . '-' . sprintf('%04d', $before + 1), $new['ref_code']);
+        check('saved unconfirmed with next reference', $new['status'] === 'incomplete' && strlen((string) $new['confirm_hash']) === 64 && $new['ref_code'] === 'JSR-' . gmdate('Y') . '-' . sprintf('%04d', $before + 1), $new['ref_code']);
         check('idea fields cleared on rejected track', $new['idea_sentence'] === null && $new['venue_name'] === 'Some Journal');
         check('files stored outside the web root', is_file($tmp . '/uploads/' . $new['file_path']) && is_file($tmp . '/uploads/' . $new['proof_path']) && str_ends_with($new['proof_path'], '.png'));
         $auth = $pdo->query("SELECT email, is_corresponding, consent_token FROM authors WHERE paper_id = {$new['id']} ORDER BY sort_order")->fetchAll(PDO::FETCH_ASSOC);
@@ -299,7 +311,39 @@ if (!$dsn) {
         check('double submit stores nothing new, same receipt', $c === 303 && (int) $pdo->query('SELECT COUNT(*) FROM papers')->fetchColumn() === $before + 1);
         [$c, , $b2] = $http('GET', '/en/submit/done');
         check('done page shows reference', $c === 200 && str_contains($b2, $new['ref_code']));
+        check('done page asks to confirm by email', str_contains($b2, e(t('sub.thanks', ['ref' => $new['ref_code']]))));
+        $linkOf = static function (int $paperId) use ($pdo): string {
+            $body = (string) $pdo->query("SELECT body FROM mail_outbox WHERE paper_id = $paperId AND subject LIKE '%" . 'Confirm' . "%' ORDER BY id DESC LIMIT 1")->fetchColumn();
+            return preg_match('#(/en/submit/confirm/[a-f0-9]{64})#', $body, $m) ? $m[1] : '';
+        };
+        $mailsNew = $pdo->query("SELECT to_email, status FROM mail_outbox WHERE paper_id = {$new['id']}")->fetchAll(PDO::FETCH_ASSOC);
+        check('confirmation email written once (no resend within 10 minutes)', count($mailsNew) === 1 && $mailsNew[0]['to_email'] === 'author@example.invalid' && $mailsNew[0]['status'] === 'manual');
+        $confirm = $linkOf((int) $new['id']);
+        check('only the latest confirmation link works', $confirm !== '' && $pdo->query("SELECT confirm_hash FROM papers WHERE id = {$new['id']}")->fetchColumn() === hash('sha256', substr($confirm, -64)));
+        $pdo->exec("UPDATE mail_outbox SET created_at = UTC_TIMESTAMP() - INTERVAL 11 MINUTE WHERE paper_id = {$new['id']}");
+        [, , $bx] = $http('GET', '/en/submit');
+        sleep(2);
+        $http('POST', '/en/submit', $form('rejected'));
+        check('duplicate after 10 minutes re-sends a fresh link, old one dies', (int) $pdo->query("SELECT COUNT(*) FROM mail_outbox WHERE paper_id = {$new['id']}")->fetchColumn() === 2
+            && $linkOf((int) $new['id']) !== $confirm);
+        $confirm = $linkOf((int) $new['id']);
+        [$c, , $b2] = $http('GET', '/en/editor?status=pending');
+        check('unconfirmed paper not in any editor queue', !str_contains((string) $pdo->query("SELECT status FROM papers WHERE id = {$new['id']}")->fetchColumn(), 'pending'));
+        [$c, $h, $b2] = $http('GET', $confirm);
+        check('confirm page shows a button, GET changes nothing', $c === 200 && str_contains($b2, 'name="_csrf"') && $pdo->query("SELECT status FROM papers WHERE id = {$new['id']}")->fetchColumn() === 'incomplete');
+        [$c, $h] = $http('POST', $confirm, ['_csrf' => $csrf($b2)]);
+        check('confirmed: now pending for the editor', $c === 303 && $pdo->query("SELECT status FROM papers WHERE id = {$new['id']}")->fetchColumn() === 'pending'
+            && $pdo->query("SELECT confirm_hash FROM papers WHERE id = {$new['id']}")->fetchColumn() === null);
+        [$c, , $b2] = $http('GET', $confirm . '?ok=1');
+        check('thank-you after confirming', $c === 200 && str_contains($b2, e(t('sub.confirm_done'))));
+        check('used link no longer works', $http('GET', $confirm)[0] === 404 && $http('POST', $confirm, ['_csrf' => $csrf($b2)])[0] === 404);
+        check('bad link 404', $http('GET', '/en/submit/confirm/' . str_repeat('a', 64))[0] === 404);
         check('pending submission not public', $http('GET', '/en/paper/' . $new['ref_code'])[0] === 404);
+        // Old unconfirmed submissions are purged with their files on the next submission
+        $pdo->exec("INSERT INTO papers (ref_code, track, why_publish, title_ar, title_en, category_id, language, abstract_ar, abstract_en, file_path, keywords, research_type, ai_level, human_subjects, coi, signature, status, submitted_at)
+                    SELECT 'JSR-1999-0001', track, why_publish, title_ar, title_en, category_id, language, abstract_ar, abstract_en, '1999/01/" . str_repeat('b', 32) . ".pdf', keywords, research_type, ai_level, human_subjects, coi, signature, 'incomplete', UTC_TIMESTAMP() - INTERVAL 8 DAY FROM papers WHERE id = {$new['id']}");
+        @mkdir($tmp . '/uploads/1999/01', 0777, true);
+        file_put_contents($tmp . '/uploads/1999/01/' . str_repeat('b', 32) . '.pdf', '%PDF-');
 
         [$c, , $b] = $http('GET', '/en/submit');
         sleep(2);
@@ -307,6 +351,18 @@ if (!$dsn) {
         check('valid idea submission', $c === 303, "code $c");
         $idea = $pdo->query("SELECT * FROM papers ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
         check('idea saved without proof or venue', $idea['track'] === 'idea' && $idea['proof_path'] === null && $idea['venue_name'] === null);
+        check('old unconfirmed submission purged with its file', (int) $pdo->query("SELECT COUNT(*) FROM papers WHERE ref_code = 'JSR-1999-0001'")->fetchColumn() === 0
+            && !is_file($tmp . '/uploads/1999/01/' . str_repeat('b', 32) . '.pdf'));
+        [$c, , $b] = $http('GET', '/en/submit');
+        sleep(2);
+        [$c, , $b2] = $http('POST', '/en/submit', $form('idea', ['title_en' => 'Another idea']));
+        check('unconfirmed idea does not use up the monthly slot', $c === 303, "code $c");
+        $pdo->exec("DELETE FROM papers WHERE title_en = 'Another idea'");
+        $c2 = $linkOf((int) $idea['id']);
+        [, , $b2] = $http('GET', $c2);
+        $http('POST', $c2, ['_csrf' => $csrf($b2)]);
+        $idea['status'] = $pdo->query("SELECT status FROM papers WHERE id = {$idea['id']}")->fetchColumn();
+        check('idea confirmed', $idea['status'] === 'pending');
         [$c, , $b] = $http('GET', '/en/submit');
         sleep(2);
         [$c, , $b2] = $http('POST', '/en/submit', $form('idea', ['title_en' => 'Another idea']));
@@ -377,12 +433,17 @@ if (!$dsn) {
         $row = $pdo->query("SELECT status, published_at, editor_note, editor_internal_note, extra_notice FROM papers WHERE id = {$new['id']}")->fetch(PDO::FETCH_ASSOC);
         check('paper approved with both notes', $row['status'] === 'approved' && $row['published_at'] !== null && $row['editor_note'] === 'PUBLIC NOTE for readers' && $row['editor_internal_note'] === 'SECRET INTERNAL NOTE' && $row['extra_notice'] === 'medical');
         check('decision logged with checklist', $pdo->query("SELECT checklist FROM editorial_log WHERE paper_id = {$new['id']} AND action = 'approved'")->fetchColumn() === '["c1","c2","c3","c4","c5"]');
-        $mails = $pdo->query("SELECT to_email, status, body FROM mail_outbox WHERE paper_id = {$new['id']} ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+        $mails = $pdo->query("SELECT to_email, status, body FROM mail_outbox WHERE paper_id = {$new['id']} AND subject NOT LIKE '%Confirm your submission%' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
         check('author email + co-author consent email waiting (sending off)', count($mails) === 2 && $mails[0]['to_email'] === 'author@example.invalid' && $mails[1]['to_email'] === 'co1@example.invalid' && $mails[0]['status'] === 'manual');
         check('internal note never in emails', !str_contains($mails[0]['body'] . $mails[1]['body'], 'SECRET'));
         [$c, , $b2] = $http('GET', '/en/paper/' . $new['ref_code']);
         check('published: public page shows public note only', $c === 200 && str_contains($b2, 'PUBLIC NOTE for readers') && !str_contains($b2, 'SECRET INTERNAL NOTE'));
         check('co-author hidden before consent', !str_contains($b2, 'Co One'));
+        check('real paper: no stamp, indexable', !str_contains($b2, 'demo-stamp') && !str_contains($b2, 'noindex') && str_contains($b2, 'rel="canonical"'));
+        $pdo->exec($mark006[0]); // the test author is @example.invalid too, but the ref code is not a demo code
+        check('migration 006 leaves a real paper alone', (int) $pdo->query("SELECT is_demo FROM papers WHERE id = {$new['id']}")->fetchColumn() === 0);
+        [, , $b3] = $http('GET', '/sitemap.xml');
+        check('sitemap lists the real paper x 2 languages', substr_count($b3, '/paper/JSR-') === 1 * 2 * 3 && str_contains($b3, '/paper/' . $new['ref_code']));
         $tok = (string) $pdo->query("SELECT consent_token FROM authors WHERE paper_id = {$new['id']} AND is_corresponding = 0")->fetchColumn();
         [$c, , $b2] = $http('GET', '/en/consent/' . $tok);
         check('consent page', $c === 200 && str_contains($b2, 'Co One') && str_contains($b2, 'noindex'));

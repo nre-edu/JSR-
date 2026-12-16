@@ -34,6 +34,8 @@ $router->post('/{lang}/paper/{ref}/report', [ReportController::class, 'submit'])
 $router->get('/{lang}/submit', [SubmitController::class, 'form']);
 $router->post('/{lang}/submit', [SubmitController::class, 'submit']);
 $router->get('/{lang}/submit/done', [SubmitController::class, 'done']);
+$router->get('/{lang}/submit/confirm/{token}', [SubmitController::class, 'confirmForm']);
+$router->post('/{lang}/submit/confirm/{token}', [SubmitController::class, 'confirm']);
 $router->get('/{lang}/consent/{token}', [EditorController::class, 'consentForm']);
 $router->post('/{lang}/consent/{token}', [EditorController::class, 'consentSave']);
 
@@ -58,7 +60,7 @@ $router->get('/sitemap.xml', [SitemapController::class, 'show']);
 $router->get('/robots.txt', static function (array $p): string {
     header('Content-Type: text/plain; charset=utf-8');
     $base = rtrim((string) Jsr\App::config('base_url', ''), '/');
-    $out = "User-agent: *\nDisallow: /install\nDisallow: /ar/editor\nDisallow: /en/editor\nDisallow: /ar/consent/\nDisallow: /en/consent/\n";
+    $out = "User-agent: *\nDisallow: /install\nDisallow: /ar/editor\nDisallow: /en/editor\nDisallow: /ar/consent/\nDisallow: /en/consent/\nDisallow: /ar/submit/confirm/\nDisallow: /en/submit/confirm/\n";
     // Crawlers only read robots.txt at a domain root, and Sitemap must be an absolute URL.
     if (preg_match('#^https?://#', $base)) {
         $out .= "\nSitemap: " . $base . url('/sitemap.xml') . "\n";

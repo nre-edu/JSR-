@@ -86,7 +86,10 @@ $langLabel = ['ar' => 'paper.lang_ar', 'en' => 'paper.lang_en', 'other' => 'pape
     <ul class="list">
     <?php foreach ($result['items'] as $p): ?>
      <li class="pc">
-      <span class="badge<?= $p['track'] === 'idea' ? ' idea' : '' ?>"><?= e(t('track.' . $p['track'])) ?></span>
+      <div class="pc-top">
+       <span class="badge<?= $p['track'] === 'idea' ? ' idea' : '' ?>"><?= e(t('track.' . $p['track'])) ?></span>
+       <?php if (!empty($p['is_demo'])): ?><span class="demo-stamp"><?= e(t('demo.stamp')) ?></span><?php endif; ?>
+      </div>
       <h3 dir="auto"><a href="<?= e(lurl('/paper/' . $p['ref_code'])) ?>"><?= e(loc($p, 'title')) ?></a></h3>
       <?php if ($p['track'] === 'idea' && $p['idea_sentence']): ?><p class="lead" dir="auto"><?= e($p['idea_sentence']) ?></p><?php endif; ?>
       <p class="abs" dir="auto"><?= e(mb_strimwidth(loc($p, 'abstract'), 0, 260, '…')) ?></p>

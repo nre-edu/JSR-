@@ -21,7 +21,9 @@ $published = substr((string) $p['published_at'], 0, 10);
    <a class="tag" href="<?= e(lurl('/') . '?cat=' . rawurlencode($p['cat_slug'])) ?>#papers"><?= e($catName) ?></a>
    <span class="tag"><?= e(t('langname.' . $p['language'])) ?></span>
   </div>
+  <?php if (!empty($p['is_demo'])): ?><p class="demo-stamp big"><?= e(t('demo.stamp')) ?></p><?php endif; ?>
   <h1 dir="auto"><?= e(loc($p, 'title')) ?></h1>
+  <?php if (!empty($p['is_demo'])): ?><p class="demo-note" role="note"><?= e(t('demo.note')) ?></p><?php endif; ?>
   <?php if ($otherTitle): ?><p class="sec" lang="<?= $lang === 'ar' ? 'en' : 'ar' ?>" dir="auto"><?= e($otherTitle) ?></p><?php endif; ?>
   <?php if ($isIdea && $p['idea_sentence']): ?><p class="idea-line" dir="auto"><?= e($p['idea_sentence']) ?></p><?php endif; ?>
   <p class="meta">

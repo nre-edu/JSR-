@@ -34,7 +34,13 @@ return [
     // Emails (decisions, co-author confirmations, editor invitations). Every email is kept in the outbox.
     // enabled = false: nothing is sent; editors send them by hand from "Emails" in the editor area.
     // enabled = true: sent with PHP mail(). On Hostinger create the mailbox first and use it as 'from'.
-    'mail' => ['enabled' => false, 'from' => '', 'from_name' => 'JSR'],
+    'mail' => [
+        'enabled' => false,
+        'transport' => 'smtp',              // 'smtp' (Hostinger mailbox, best delivery) or 'mail' (PHP mail())
+        'from' => '',                       // e.g. jsr@a-eso.com, an existing mailbox
+        'from_name' => 'JSR',
+        'smtp' => ['host' => 'smtp.hostinger.com', 'port' => 465, 'user' => '', 'pass' => ''],
+    ],
 
     // Optional key for signing form stamps. Empty = derived from the private database settings.
     'app_secret' => '',

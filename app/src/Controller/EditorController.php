@@ -104,7 +104,7 @@ final class EditorController
         $status = in_array($_GET['status'] ?? '', self::STATUSES, true) ? $_GET['status'] : (Auth::isChief($u) ? 'escalated' : 'pending');
         [$where, $args] = Auth::scope($u);
         $counts = array_fill_keys(self::STATUSES, 0);
-        foreach (Db::all("SELECT p.status, COUNT(*) n FROM papers p WHERE $where GROUP BY p.status", $args) as $r) {
+        foreach (Db::all("SELECT p.status, COUNT(*) n FROM papers p WHERE $where AND p.status <> 'incomplete' GROUP BY p.status", $args) as $r) {
             $counts[$r['status']] = (int) $r['n'];
         }
         if (!isset($_GET['status']) && $counts[$status] === 0) {
@@ -216,7 +216,7 @@ final class EditorController
         // Section editors see emails of their papers; account emails (no paper) only for admins.
         $mails = Db::all(
             "SELECT m.* , p.ref_code FROM mail_outbox m LEFT JOIN papers p ON p.id = m.paper_id
-             WHERE m.status IN ('manual','failed') AND " . (Auth::isAdmin($u) ? "(m.paper_id IS NULL OR $where)" : "m.paper_id IS NOT NULL AND $where") . '
+             WHERE m.status IN ('manual','failed') AND (p.id IS NULL OR p.status <> 'incomplete') AND " . (Auth::isAdmin($u) ? "(m.paper_id IS NULL OR $where)" : "m.paper_id IS NOT NULL AND $where") . '
              ORDER BY m.created_at LIMIT 200',
             $args
         );
@@ -379,7 +379,7 @@ final class EditorController
         $id = ctype_digit((string) ($params['id'] ?? '')) ? (int) $params['id'] : 0;
         [$where, $args] = Auth::scope($u);
         $p = Db::one("SELECT p.*, c.name_ar AS cat_ar, c.name_en AS cat_en, c.needs_chief_approval
-                      FROM papers p JOIN categories c ON c.id = p.category_id WHERE p.id = ? AND $where", array_merge([$id], $args));
+                      FROM papers p JOIN categories c ON c.id = p.category_id WHERE p.id = ? AND p.status <> 'incomplete' AND $where", array_merge([$id], $args));
         return $p ?: null;
     }
 

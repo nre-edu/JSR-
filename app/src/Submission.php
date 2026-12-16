@@ -12,6 +12,7 @@ final class Submission
     public const PDF_MAX = 10 * 1024 * 1024;
     public const PROOF_MAX = 5 * 1024 * 1024;
     public const PER_IP_PER_DAY = 5;
+    public const CONFIRM_DAYS = 7; // unconfirmed submissions are deleted after this
     public const MIN_SECONDS = 20; // a person cannot fill this form faster (config submit_min_seconds overrides, for tests)
 
     public const ENUMS = [
@@ -313,15 +314,79 @@ final class Submission
         return [$err, $d];
     }
 
-    /** Same author and title in the last 30 minutes (double click, second tab, reload): reference of that paper. */
-    public static function recentDuplicate(array $d): ?string
+    /** Same author and title in the last 30 minutes (double click, second tab, reload): that paper's id, ref and status. */
+    public static function recentDuplicate(array $d): ?array
     {
-        $ref = Db::value(
-            'SELECT p.ref_code FROM papers p JOIN authors a ON a.paper_id = p.id AND a.is_corresponding = 1
+        return Db::one(
+            'SELECT p.id, p.ref_code, p.status FROM papers p JOIN authors a ON a.paper_id = p.id AND a.is_corresponding = 1
              WHERE a.email = ? AND p.title_en = ? AND p.track = ? AND p.submitted_at >= ? ORDER BY p.id DESC LIMIT 1',
             [$d['author_email'], $d['title_en'], $d['track'], gmdate('Y-m-d H:i:s', time() - 1800)]
         );
-        return is_string($ref) ? $ref : null;
+    }
+
+    /** Re-sending is allowed at most every 10 minutes and 3 times per paper (no mail bombing through duplicates). */
+    public static function mayResendConfirmation(int $paperId): bool
+    {
+        $r = Db::one("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM mail_outbox WHERE paper_id = ? AND subject LIKE '%Confirm your submission%'", [$paperId]);
+        return (int) $r['n'] < 3 && ($r['last'] === null || strtotime($r['last'] . ' UTC') < time() - 600);
+    }
+
+    /** New confirmation token for a paper (old links stop working). Returns the raw token. */
+    public static function newConfirmToken(int $paperId): string
+    {
+        $token = bin2hex(random_bytes(32));
+        Db::run("UPDATE papers SET confirm_hash = ? WHERE id = ? AND status = 'incomplete'", [hash('sha256', $token), $paperId]);
+        return $token;
+    }
+
+    /** Unconfirmed paper for a link token, still within CONFIRM_DAYS, or null. */
+    public static function findByConfirmToken(string $token): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+            return null;
+        }
+        return Db::one(
+            "SELECT id, ref_code, title_ar, title_en, status FROM papers
+             WHERE confirm_hash = ? AND status = 'incomplete' AND submitted_at >= ?",
+            [hash('sha256', $token), gmdate('Y-m-d H:i:s', time() - 86400 * self::CONFIRM_DAYS)]
+        );
+    }
+
+    /** incomplete -> pending. Returns false if it was confirmed meanwhile. */
+    public static function confirm(int $paperId): bool
+    {
+        return Db::run("UPDATE papers SET status = 'pending', confirmed_at = UTC_TIMESTAMP(), confirm_hash = NULL
+                        WHERE id = ? AND status = 'incomplete'", [$paperId]) === 1;
+    }
+
+    /** Deletes unconfirmed submissions older than CONFIRM_DAYS, with their files. Best effort, runs on new submissions. */
+    public static function purgeUnconfirmed(): int
+    {
+        $old = Db::all("SELECT id, file_path, proof_path, reviews_path FROM papers WHERE status = 'incomplete' AND submitted_at < ? LIMIT 50",
+            [gmdate('Y-m-d H:i:s', time() - 86400 * self::CONFIRM_DAYS)]);
+        foreach ($old as $p) {
+            if (Db::run("DELETE FROM papers WHERE id = ? AND status = 'incomplete'", [$p['id']]) === 1) {
+                Upload::delete($p['file_path']);
+                Upload::delete($p['proof_path']);
+                Upload::delete($p['reviews_path']);
+            }
+        }
+        return count($old);
+    }
+
+    /** Writes (and, when mail is on, sends) the confirmation email in Arabic and English. */
+    public static function sendConfirmation(array $paper, string $email, string $name, string $token): void
+    {
+        $base = rtrim((string) App::config('base_url', ''), '/');
+        $vars = ['name' => $name, 'ref' => $paper['ref_code'], 'days' => self::CONFIRM_DAYS];
+        $ar = Lang::t('mail.confirm_body', $vars + ['title' => $paper['title_ar'], 'link' => $base . url('/ar/submit/confirm/' . $token)], 'ar');
+        $en = Lang::t('mail.confirm_body', $vars + ['title' => $paper['title_en'], 'link' => $base . url('/en/submit/confirm/' . $token)], 'en');
+        $subject = Lang::t('mail.confirm_subject', $vars, 'ar') . ' / ' . Lang::t('mail.confirm_subject', $vars, 'en');
+        $status = Mailer::queue($email, $subject, $ar . "\n\n— — —\n\n" . $en . "\n", (int) $paper['id']);
+        if ($status === 'sent') {
+            // Once delivered, the outbox copy must not hold a working link (only its hash is stored elsewhere).
+            Db::run("UPDATE mail_outbox SET body = REPLACE(body, ?, '[…]') WHERE paper_id = ? AND status = 'sent'", [$token, $paper['id']]);
+        }
     }
 
     /** Idea track: one submission per corresponding author per calendar month. */
@@ -329,7 +394,7 @@ final class Submission
     {
         return (int) Db::value(
             "SELECT COUNT(*) FROM papers p JOIN authors a ON a.paper_id = p.id AND a.is_corresponding = 1
-             WHERE a.email = ? AND p.track = 'idea' AND p.submitted_at >= ?",
+             WHERE a.email = ? AND p.track = 'idea' AND p.status <> 'incomplete' AND p.submitted_at >= ?",
             [$email, gmdate('Y-m-01 00:00:00')]
         ) > 0;
     }
@@ -349,8 +414,11 @@ final class Submission
         return $bin === false ? null : $bin;
     }
 
-    /** Stores files and rows in one transaction; removes the files if anything fails. Returns the reference code. */
-    public static function save(array $d, array $files): string
+    /**
+     * Stores files and rows in one transaction; removes the files if anything fails.
+     * The paper starts 'incomplete' until the author confirms their email. Returns [paper id, reference, confirmation token].
+     */
+    public static function save(array $d, array $files): array
     {
         $stored = [];
         $pdo = Db::pdo();
@@ -363,9 +431,10 @@ final class Submission
                 $pdo->beginTransaction();
                 try {
                     $ref = self::nextRef();
-                    self::insert($d, $stored, $ref);
+                    $token = bin2hex(random_bytes(32));
+                    $id = self::insert($d, $stored, $ref, hash('sha256', $token));
                     $pdo->commit();
-                    return $ref;
+                    return [$id, $ref, $token];
                 } catch (\PDOException $e) {
                     $pdo->rollBack();
                     // 23000 duplicate key, 40001 deadlock: a simultaneous submission, try again
@@ -395,7 +464,7 @@ final class Submission
         return sprintf('JSR-%d-%04d', $year, $n);
     }
 
-    private static function insert(array $d, array $stored, string $ref): void
+    private static function insert(array $d, array $stored, string $ref, string $confirmHash): int
     {
         $cols = ['ref_code' => $ref, 'track' => $d['track'], 'why_publish' => $d['why_publish'],
             'title_ar' => $d['title_ar'], 'title_en' => $d['title_en'], 'category_id' => $d['category_id'],
@@ -408,7 +477,7 @@ final class Submission
             'expected_rejection' => $d['expected_rejection'], 'limitations' => $d['limitations'], 'test_plan' => $d['test_plan'],
             'lessons' => $d['lessons'], 'human_subjects' => $d['human_subjects'], 'ethics_ref' => $d['ethics_ref'],
             'coi' => $d['coi'], 'data_url' => $d['data_url'], 'license' => $d['license'], 'show_author' => $d['show_author'],
-            'signature' => $d['signature'], 'status' => 'pending', 'submitter_ip' => self::ipBin()];
+            'signature' => $d['signature'], 'status' => 'incomplete', 'submitter_ip' => self::ipBin(), 'confirm_hash' => $confirmHash];
         Db::run('INSERT INTO papers (' . implode(', ', array_keys($cols)) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')', array_values($cols));
         $id = (int) Db::pdo()->lastInsertId();
 
@@ -424,5 +493,6 @@ final class Submission
         foreach ($d['declaration_ids'] as $did) {
             Db::run('INSERT INTO paper_declarations (paper_id, declaration_id) VALUES (?, ?)', [$id, $did]);
         }
+        return $id;
     }
 }
