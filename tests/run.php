@@ -190,6 +190,13 @@ if (!$dsn) {
         check('English titles used', str_contains($b, 'Dating Arabic manuscripts'));
         check('category counts', str_contains($b, 'Medicine and Health Sciences <b>2</b>'));
         check('switch link to Arabic', str_contains($b, 'id="langBtn" href="/ar/"'));
+        check('demo rows flagged is_demo on load', (int) $pdo->query('SELECT COUNT(*) FROM papers WHERE is_demo = 1')->fetchColumn() === 7);
+        check('every demo card carries the stamp', substr_count($b, 'class="demo-stamp"') === 6 && substr_count($b, '>Fictional example<') === 6);
+        // Migration 006's UPDATE (demo ref codes + @example.invalid corresponding author) finds the same rows again
+        $mark006 = array_values(array_filter(Installer::splitSql((string) file_get_contents(JSR_ROOT . '/database/migrations/006_demo_flag.sql')), static fn ($q) => str_starts_with($q, 'UPDATE')));
+        $pdo->exec('UPDATE papers SET is_demo = 0');
+        $pdo->exec($mark006[0]);
+        check('migration 006 marks exactly the 7 demo papers', count($mark006) === 1 && (int) $pdo->query('SELECT COUNT(*) FROM papers WHERE is_demo = 1')->fetchColumn() === 7);
 
         // Phase 2: filters, search, paper page, disclaimer, sitemap
         [$c, , $b] = $http('GET', '/en/?track=idea');
@@ -227,8 +234,13 @@ if (!$dsn) {
         check('junk ref is 404', $c === 404);
         [$c, , $b] = $http('GET', '/ar/disclaimer');
         check('disclaimer', $c === 200 && str_contains($b, 'حدود المسؤولية'));
+        [$c, , $b] = $http('GET', '/ar/');
+        check('Arabic demo cards carry the stamp', $c === 200 && substr_count($b, '<span class="demo-stamp">بحث وهمي للمثال</span>') === 6);
+        [$c, , $b] = $http('GET', '/ar/paper/JSR-2026-0001');
+        check('demo paper page: stamp and note near the title', $c === 200 && str_contains($b, '<p class="demo-stamp big">بحث وهمي للمثال</p>') && str_contains($b, 'class="demo-note"') && strpos($b, 'demo-stamp big') < strpos($b, '<h1'));
+        check('demo paper page is noindex, no canonical', str_contains($b, '<meta name="robots" content="noindex,nofollow">') && !str_contains($b, 'rel="canonical"'));
         [$c, $h, $b] = $http('GET', '/sitemap.xml');
-        check('sitemap lists 6 papers x 2 languages', $c === 200 && str_contains($h, 'application/xml') && substr_count($b, '/paper/JSR-') === 6 * 2 * 3);
+        check('sitemap leaves out the 6 published demo papers', $c === 200 && str_contains($h, 'application/xml') && substr_count($b, '/paper/JSR-') === 0 && substr_count($b, '<url>') === 2 * 2);
         [$c, , $b] = $http('GET', '/robots.txt');
         check('robots.txt with absolute sitemap', $c === 200 && str_contains($b, "Sitemap: http://127.0.0.1:$port/sitemap.xml"));
 
@@ -383,6 +395,11 @@ if (!$dsn) {
         [$c, , $b2] = $http('GET', '/en/paper/' . $new['ref_code']);
         check('published: public page shows public note only', $c === 200 && str_contains($b2, 'PUBLIC NOTE for readers') && !str_contains($b2, 'SECRET INTERNAL NOTE'));
         check('co-author hidden before consent', !str_contains($b2, 'Co One'));
+        check('real paper: no stamp, indexable', !str_contains($b2, 'demo-stamp') && !str_contains($b2, 'noindex') && str_contains($b2, 'rel="canonical"'));
+        $pdo->exec($mark006[0]); // the test author is @example.invalid too, but the ref code is not a demo code
+        check('migration 006 leaves a real paper alone', (int) $pdo->query("SELECT is_demo FROM papers WHERE id = {$new['id']}")->fetchColumn() === 0);
+        [, , $b3] = $http('GET', '/sitemap.xml');
+        check('sitemap lists the real paper x 2 languages', substr_count($b3, '/paper/JSR-') === 1 * 2 * 3 && str_contains($b3, '/paper/' . $new['ref_code']));
         $tok = (string) $pdo->query("SELECT consent_token FROM authors WHERE paper_id = {$new['id']} AND is_corresponding = 0")->fetchColumn();
         [$c, , $b2] = $http('GET', '/en/consent/' . $tok);
         check('consent page', $c === 200 && str_contains($b2, 'Co One') && str_contains($b2, 'noindex'));

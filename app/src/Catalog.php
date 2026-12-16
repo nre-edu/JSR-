@@ -14,7 +14,7 @@ final class Catalog
         p.venue_type, p.venue_name, p.hide_venue, p.rejection_stage, p.rejection_summary,
         p.idea_sentence, p.core_idea, p.expected_rejection, p.limitations, p.test_plan, p.lessons,
         p.ethics_ref, p.coi, p.data_url, p.license, p.show_author, p.extra_notice, p.editor_note,
-        p.published_at, p.updated_at, p.views, (p.file_path IS NOT NULL) AS has_pdf';
+        p.published_at, p.updated_at, p.views, p.is_demo, (p.file_path IS NOT NULL) AS has_pdf';
     public const REF_PATTERN = '/^JSR-\d{4}-\d{4,6}$/';
 
     public static function categories(): array
@@ -79,7 +79,7 @@ final class Catalog
         $offset = ($page - 1) * self::PER_PAGE;
         $items = Db::all(
             'SELECT p.id, p.ref_code, p.track, p.language, p.title_ar, p.title_en, p.abstract_ar, p.abstract_en,
-                    p.idea_sentence, p.published_at, c.slug AS cat_slug, c.name_ar AS cat_ar, c.name_en AS cat_en
+                    p.idea_sentence, p.published_at, p.is_demo, c.slug AS cat_slug, c.name_ar AS cat_ar, c.name_en AS cat_en
              FROM papers p JOIN categories c ON c.id = p.category_id
              WHERE ' . $where . '
              ORDER BY p.published_at DESC, p.id DESC
@@ -158,10 +158,10 @@ final class Catalog
         }
     }
 
-    /** For the sitemap. */
+    /** For the sitemap. Demo papers (fictional examples) are left out, like their pages are noindex. */
     public static function allPublic(): array
     {
-        return Db::all('SELECT p.ref_code, GREATEST(p.published_at, p.updated_at) AS lastmod FROM papers p WHERE ' . self::PUBLIC_WHERE . ' ORDER BY p.published_at DESC LIMIT 45000');
+        return Db::all('SELECT p.ref_code, GREATEST(p.published_at, p.updated_at) AS lastmod FROM papers p WHERE ' . self::PUBLIC_WHERE . ' AND p.is_demo = 0 ORDER BY p.published_at DESC LIMIT 45000');
     }
 
     public static function counts(): array

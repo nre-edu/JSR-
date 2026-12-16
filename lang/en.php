@@ -496,4 +496,6 @@ return [
     'mail.consent_subject' => 'Please confirm you are a co-author ({ref})',
     'mail.consent_body' => "Hello {name},\n\nYou were listed as a co-author of \"{title}\" ({ref}) on JSR. Your name is shown only after you confirm:\n\n{link}\n\nIf you did not take part, do not confirm.",
     'ed.no_files' => 'No files were uploaded with this record.',
+    'demo.stamp' => 'Fictional example',
+    'demo.note' => 'This is a fictional paper, written only to illustrate how the journal works. It is not real research and must not be cited.',
 ];

@@ -48,6 +48,7 @@ final class PaperController
             'title' => loc($paper, 'title'),
             'description' => mb_substr(loc($paper, 'abstract'), 0, 300),
             'page' => 'paper',
+            'noindex' => !empty($paper['is_demo']), // fictional example: keep it out of search engines
         ]);
     }
 }
